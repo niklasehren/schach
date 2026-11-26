@@ -7,6 +7,10 @@ import { moveNoun, uciMove } from '../chess/moveWords';
 import { RichText } from './RichText';
 import { ChevronLeft, ChevronRight, Lightbulb, Play, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
+
+const explainTrigger = 'py-2 text-base font-bold hover:no-underline';
+const explainContent = 'pb-3 text-base leading-relaxed';
 import { cn } from '@/lib/utils';
 
 /** Zugbewertung nur als kleiner Farbpunkt (Patzer rot, Fehler orange, Ungenauigkeit blau) */
@@ -94,29 +98,38 @@ export function ErrorCard({
           </li>
         )}
       </ul>
-      {explanation.played.length > 0 && (
-        <div className="flex flex-col gap-1">
-          <span className="font-bold">Warum dein Zug schlecht ist</span>
-          <ul className="flex list-disc flex-col gap-1.5 pl-5" data-testid="explain-played">
-            {explanation.played.map((item) => (
-              <li key={item.text}>
-                <RichText text={item.text} />
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {best && explanation.better.length > 0 && (
-        <div className="flex flex-col gap-1">
-          <span className="font-bold">Was der bessere Zug bringt</span>
-          <ul className="flex list-disc flex-col gap-1.5 pl-5" data-testid="explain-better">
-            {explanation.better.map((item) => (
-              <li key={item.text}>
-                <RichText text={item.text} />
-              </li>
-            ))}
-          </ul>
-        </div>
+      {/* Erklärung als shadcn-Accordion: alle Teile offen, einzeln zuklappbar. key → bei jedem Fehler wieder alles offen */}
+      {(explanation.played.length > 0 || (best && explanation.better.length > 0)) && (
+        <Accordion key={`${moveLabel}-${move.uci}`} multiple defaultValue={['played', 'better']}>
+          {explanation.played.length > 0 && (
+            <AccordionItem value="played">
+              <AccordionTrigger className={explainTrigger}>Warum dein Zug schlecht ist</AccordionTrigger>
+              <AccordionContent className={explainContent}>
+                <ul className="flex list-disc flex-col gap-1.5 pl-5" data-testid="explain-played">
+                  {explanation.played.map((item) => (
+                    <li key={item.text}>
+                      <RichText text={item.text} />
+                    </li>
+                  ))}
+                </ul>
+              </AccordionContent>
+            </AccordionItem>
+          )}
+          {best && explanation.better.length > 0 && (
+            <AccordionItem value="better">
+              <AccordionTrigger className={explainTrigger}>Was der bessere Zug bringt</AccordionTrigger>
+              <AccordionContent className={explainContent}>
+                <ul className="flex list-disc flex-col gap-1.5 pl-5" data-testid="explain-better">
+                  {explanation.better.map((item) => (
+                    <li key={item.text}>
+                      <RichText text={item.text} />
+                    </li>
+                  ))}
+                </ul>
+              </AccordionContent>
+            </AccordionItem>
+          )}
+        </Accordion>
       )}
       {explanation.merke && (
         <p className="merke border-t pt-3" data-testid="merke">
