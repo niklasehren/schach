@@ -4,7 +4,7 @@ import { analysisQueue } from '../analysis/queue';
 import { formatDate } from '../chess/format';
 import { MiniBoard } from '../components/MiniBoard';
 import { InstallHintBanner } from '../components/InstallHint';
-import { buttonVariants } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useOverview, type OverviewData } from './overview/useOverview';
 import { RatingTrend } from './overview/RatingTrend';
@@ -224,9 +224,9 @@ function AnalysisLine({ d }: { d: OverviewData }) {
         {done ? `Alle ${q.total} Partien analysiert.` : `${q.processed} von ${q.total} Partien analysiert, ${q.status === 'paused' ? 'pausiert' : 'läuft, solange die App offen ist'}.`}
       </span>
       {!done && (
-        <button type="button" className="font-semibold text-brass-text hover:underline" onClick={() => (q.status === 'paused' ? analysisQueue.resume() : analysisQueue.pause())}>
+        <Button type="button" variant="link" className="h-auto p-0 text-[15px] font-semibold" onClick={() => (q.status === 'paused' ? analysisQueue.resume() : analysisQueue.pause())}>
           {q.status === 'paused' ? 'Weiter analysieren' : 'Pause'}
-        </button>
+        </Button>
       )}
     </p>
   );

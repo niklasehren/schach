@@ -8,6 +8,7 @@ import { openingLabel } from '../stats/openings';
 import { Choice } from '@/components/Section';
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 
 /** Puzzles mit ihren Merkmalen (Phase, Eröffnung, Farbe, Zeitnot) */
 function useTagged(): { puzzles: PuzzleRecord[]; tags: Map<string, PuzzleTags> } | null {
@@ -70,21 +71,21 @@ export function PuzzleFilterSection() {
           />
         </Row>
         <Row label="Eröffnung">
-          <select
+          <NativeSelect
             aria-label="Eröffnung"
             value={opening}
             onChange={(e) => setOpening(e.target.value)}
-            className="h-10 max-w-full min-w-0 rounded-md border bg-background px-2 text-[15px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            className="max-w-full min-w-0 [&_select]:h-10 [&_select]:text-[15px]"
             data-testid="filter-opening"
           >
-            <option value="all">Alle</option>
-            {opening !== 'all' && !openings.has(opening) && <option value={opening}>{openingLabel(opening)} (0)</option>}
+            <NativeSelectOption value="all">Alle</NativeSelectOption>
+            {opening !== 'all' && !openings.has(opening) && <NativeSelectOption value={opening}>{openingLabel(opening)} (0)</NativeSelectOption>}
             {openingList.map(([fam, n]) => (
-              <option key={fam} value={fam}>
+              <NativeSelectOption key={fam} value={fam}>
                 {openingLabel(fam)} ({n})
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
+          </NativeSelect>
         </Row>
         <Row label="Zeitnot">
           <Choice

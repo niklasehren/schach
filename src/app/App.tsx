@@ -6,6 +6,8 @@ import { ChartNoAxesColumn, ChessKnight, Download, House, List, Settings, Target
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { Toaster } from '@/components/ui/sonner';
+import { toast } from 'sonner';
 import { href, useRoute, type Route } from './router';
 import { UpdatePrompt } from '../components/UpdatePrompt';
 
@@ -44,24 +46,15 @@ export function App() {
   }, []);
 
   // Neue Chess.com-Partien automatisch holen: beim Öffnen und wenn der Tab wieder sichtbar wird
-  const [toast, setToast] = useState<string | null>(null);
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
     const check = async () => {
       if (document.visibilityState !== 'visible') return;
       const added = await maybeAutoImport();
-      if (added > 0) {
-        setToast(added === 1 ? '1 neue Partie geladen' : `${added} neue Partien geladen`);
-        clearTimeout(timer);
-        timer = setTimeout(() => setToast(null), 6000);
-      }
+      if (added > 0) toast(added === 1 ? '1 neue Partie geladen' : `${added} neue Partien geladen`, { id: 'auto-import', duration: 6000 });
     };
     void check();
     document.addEventListener('visibilitychange', check);
-    return () => {
-      document.removeEventListener('visibilitychange', check);
-      clearTimeout(timer);
-    };
+    return () => document.removeEventListener('visibilitychange', check);
   }, []);
 
   return (
@@ -102,15 +95,8 @@ export function App() {
         </div>
       </header>
 
-      {toast && (
-        <div
-          className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-1/2 z-40 -translate-x-1/2 animate-in rounded-full bg-foreground px-4 py-2 text-sm font-medium text-background shadow-lg fade-in-0 slide-in-from-bottom-2 md:bottom-6"
-          role="status"
-          data-testid="toast"
-        >
-          {toast}
-        </div>
-      )}
+      {/* Meldungen (z. B. neue Partien geladen): über der Navigation unten am Handy */}
+      <Toaster position="bottom-center" offset={24} mobileOffset={{ bottom: 'calc(5.5rem + env(safe-area-inset-bottom))' }} />
 
       <main className="flex flex-1 justify-center pt-3 pb-5 md:px-7 md:pt-6 md:pb-10">
         <Suspense fallback={<p className="text-muted-foreground">Lädt …</p>}>

@@ -2,6 +2,7 @@ import type { Color } from '@lichess-org/chessground/types';
 import type { PromotionPiece } from '../chess/game';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Piece } from './Piece';
+import { Button } from '@/components/ui/button';
 
 const choices: { piece: PromotionPiece; role: string; label: string }[] = [
   { piece: 'q', role: 'queen', label: 'Dame' },
@@ -27,14 +28,15 @@ export function PromotionDialog({ color, onChoose, onCancel }: Props) {
         </DialogHeader>
         <div className="cg-wrap grid grid-cols-4 gap-2">
           {choices.map((c) => (
-            <button
+            <Button
               key={c.piece}
-              className="relative aspect-square w-16 rounded-lg border bg-[var(--sq-light)] transition-colors hover:border-ring sm:w-20"
+              variant="outline"
+              className="relative aspect-square h-auto w-16 bg-[var(--sq-light)] p-0 hover:border-ring hover:bg-[var(--sq-light)] sm:w-20 dark:bg-[var(--sq-light)] dark:hover:bg-[var(--sq-light)]"
               aria-label={c.label}
               onClick={() => onChoose(c.piece)}
             >
               <Piece className={`${c.role} ${color} absolute! inset-[8%] h-auto! w-auto!`} />
-            </button>
+            </Button>
           ))}
         </div>
       </DialogContent>

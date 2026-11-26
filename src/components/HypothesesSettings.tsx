@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { href } from '../app/router';
 
 /** Vorlage für eine neue Vermutung je Art */
@@ -178,18 +179,13 @@ function Editor({ value: h, onChange, onSave, onCancel }: { value: Hypothesis; o
       {h.kind === 'opening' && (
         <>
           <Field label="Eröffnung">
-            <select
-              aria-label="Eröffnung"
-              value={h.family}
-              onChange={(e) => set({ family: e.target.value })}
-              className="h-10 max-w-sm rounded-md border bg-background px-2 text-[15px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-            >
+            <NativeSelect aria-label="Eröffnung" value={h.family} onChange={(e) => set({ family: e.target.value })} className="max-w-sm [&_select]:h-10 [&_select]:text-[15px]">
               {allFamilies().map((f) => (
-                <option key={f} value={f}>
+                <NativeSelectOption key={f} value={f}>
                   {openingLabel(f)}
-                </option>
+                </NativeSelectOption>
               ))}
-            </select>
+            </NativeSelect>
           </Field>
           <Field label="Mit">
             <Choice<Side>

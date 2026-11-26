@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { TERMS, type TermKey } from '../analysis/terms';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 
 /**
  * Text mit Fachbegriffen im Format [[schlüssel|Anzeige]]. Begriffe sind fett und antippbar;
@@ -15,16 +17,20 @@ export function RichText({ text }: { text: string }) {
         if (!m || !(m[1] in TERMS)) return <span key={i}>{part}</span>;
         const key = m[1] as TermKey;
         return (
-          <button
+          <Button
             key={i}
             type="button"
-            className={`term inline cursor-help border-0 bg-transparent p-0 font-bold underline decoration-dotted underline-offset-[3px] ${open === key ? 'text-brass' : ''}`}
+            variant="link"
+            className={cn(
+              'term inline h-auto cursor-help rounded-sm p-0 align-baseline text-[length:inherit] font-bold whitespace-normal text-inherit underline decoration-dotted underline-offset-[3px]',
+              open === key && 'text-brass',
+            )}
             aria-expanded={open === key}
             onClick={() => setOpen(open === key ? null : key)}
             data-testid="term"
           >
             {m[2]}
-          </button>
+          </Button>
         );
       })}
       {open && (

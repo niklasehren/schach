@@ -6,7 +6,8 @@ import { AnalysisPanel } from "../components/AnalysisPanel";
 import { GameRow } from "../components/GameRow";
 import { useQueueState } from "../analysis/useQueue";
 import { Button } from "@/components/ui/button";
-import { ChevronDown, NotebookPen } from "lucide-react";
+import { NotebookPen } from "lucide-react";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const PAGE = 50;
@@ -15,28 +16,21 @@ type SourceF = "all" | GameRecord["source"];
 type TimeF = "all" | "bullet" | "blitz" | "rapid" | "daily";
 type ResultF = "all" | "win" | "loss" | "draw";
 
-/** Kompaktes Auswahlmenü mit Beschriftung, z. B. „Zeit: alle“ (am iPhone öffnet sich die Systemauswahl) */
+/** Kompaktes Auswahlmenü mit Beschriftung, z. B. „Zeit: alle“ (shadcn NativeSelect – am iPhone öffnet sich die Systemauswahl) */
 function FilterSelect<T extends string>({ label, name, value, options, onChange }: { label: string; name: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
   return (
-    <label className="relative inline-flex h-10 items-center gap-1.5 rounded-lg border bg-background pr-8 pl-3 text-[15px] focus-within:ring-2 focus-within:ring-ring">
-      <span className="text-muted-foreground">{label}:</span>
-      <select
-        aria-label={name}
-        value={value}
-        onChange={(e) => onChange(e.target.value as T)}
-        className="absolute inset-0 cursor-pointer appearance-none opacity-0"
-      >
-        {options.map(([v, text]) => (
-          <option key={v} value={v}>
-            {text}
-          </option>
-        ))}
-      </select>
-      <span className="font-semibold" aria-hidden>
-        {options.find(([v]) => v === value)?.[1]}
+    <span className="inline-flex items-center gap-1.5 text-[15px]">
+      <span className="text-muted-foreground" aria-hidden>
+        {label}:
       </span>
-      <ChevronDown className="pointer-events-none absolute right-2.5 size-4 text-muted-foreground" aria-hidden />
-    </label>
+      <NativeSelect aria-label={name} value={value} onChange={(e) => onChange(e.target.value as T)} className="[&_select]:h-10 [&_select]:text-[15px] [&_select]:font-semibold">
+        {options.map(([v, text]) => (
+          <NativeSelectOption key={v} value={v}>
+            {text}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+    </span>
   );
 }
 

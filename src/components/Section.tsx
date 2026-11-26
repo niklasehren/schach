@@ -1,5 +1,6 @@
 import type { ComponentProps, ReactNode } from 'react';
 import { cn } from '@/lib/utils';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 
 /**
  * Abschnitt ohne Kasten: Abstand und eine feine Linie darüber (beim ersten Abschnitt einer Seite keine).
@@ -41,7 +42,8 @@ export const fieldLabel = 'text-[15px] font-semibold text-foreground';
 type Option<T extends string> = { value: T; label: ReactNode; ariaLabel?: string };
 
 /**
- * Ruhige Auswahl (eine Option): Textknöpfe, die gewählte dezent hinterlegt. Messing bleibt den Aktionen vorbehalten.
+ * Ruhige Auswahl (eine Option) auf Basis der shadcn-ToggleGroup: die gewählte Option dezent hinterlegt,
+ * Messing bleibt den Aktionen vorbehalten. Eine Option ist immer gewählt (erneutes Antippen hebt sie nicht auf).
  * Rolle „group“ mit aria-pressed, damit Screenreader und Tests sie wie bisher finden.
  */
 export function Choice<T extends string>({
@@ -64,24 +66,30 @@ export function Choice<T extends string>({
   itemClassName?: string;
 }) {
   return (
-    <div role="group" aria-label={label} aria-labelledby={labelledBy} className={cn('flex flex-wrap gap-1', className)}>
+    <ToggleGroup
+      value={[value]}
+      onValueChange={(next: string[]) => {
+        if (next.length > 0 && next[0] !== value) onChange(next[0] as T);
+      }}
+      disabled={disabled}
+      aria-label={label}
+      aria-labelledby={labelledBy}
+      spacing={1}
+      className={cn('flex-wrap', className)}
+    >
       {options.map((o) => (
-        <button
+        <ToggleGroupItem
           key={o.value}
-          type="button"
-          aria-pressed={o.value === value}
+          value={o.value}
           aria-label={o.ariaLabel}
-          disabled={disabled}
-          onClick={() => onChange(o.value)}
           className={cn(
-            'inline-flex min-h-10 items-center justify-center gap-2 rounded-md px-3 py-1.5 text-[15px] text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50',
-            o.value === value && 'bg-muted font-semibold text-foreground',
+            'h-auto min-h-10 gap-2 rounded-md px-3 py-1.5 text-[15px] font-normal text-muted-foreground aria-pressed:border-transparent aria-pressed:bg-muted aria-pressed:font-semibold aria-pressed:text-foreground',
             itemClassName,
           )}
         >
           {o.label}
-        </button>
+        </ToggleGroupItem>
       ))}
-    </div>
+    </ToggleGroup>
   );
 }

@@ -384,9 +384,9 @@ function GameView({ game, initialPly }: { game: GameRecord; initialPly: number }
                   {labels[justPlayed.ply - 1]} {classText[justPlayed.class!]}
                 </strong>
                 <span className="text-muted-foreground">({moveNoun(parsed.moves[justPlayed.ply - 1])})</span>
-                <button className="font-semibold text-brass-text underline" onClick={() => goTo(justPlayed.ply - 1)}>
+                <Button variant="link" className="h-auto p-0 text-[length:inherit] font-semibold whitespace-normal underline" onClick={() => goTo(justPlayed.ply - 1)}>
                   Stellung davor mit Pfeilen und Erklärung
-                </button>
+                </Button>
               </p>
             )}
             {done && !variation && !upcoming && (

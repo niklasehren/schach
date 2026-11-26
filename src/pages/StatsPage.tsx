@@ -29,6 +29,7 @@ import { evaluate, VERDICT_LABELS, type Action, type Evidence, type HypothesisRe
 import { openingLabel } from '../stats/openings';
 import { Choice, PageTitle, Section, SectionDescription, SectionHeader, SectionTitle } from '@/components/Section';
 import { ChartContainer, ChartTooltip, type ChartConfig } from '@/components/ui/chart';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useStats } from './stats/useStats';
 
@@ -447,9 +448,9 @@ function OpeningSection({ games }: { games: GameFact[] }) {
                 />
               )}
               {list.length > 6 && (
-                <button type="button" className="self-start text-[15px] text-muted-foreground underline underline-offset-4 hover:text-foreground" onClick={() => setAll(!all)}>
+                <Button type="button" variant="link" className="h-auto self-start p-0 text-[15px] text-muted-foreground underline hover:text-foreground" onClick={() => setAll(!all)}>
                   {all ? 'Weniger zeigen' : `Alle ${list.length} zeigen`}
-                </button>
+                </Button>
               )}
             </div>
           );

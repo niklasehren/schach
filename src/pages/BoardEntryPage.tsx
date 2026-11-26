@@ -21,6 +21,8 @@ import { href } from '../app/router';
 import { fieldLabel } from '@/components/Section';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { cn } from '@/lib/utils';
 
 const label = fieldLabel;
@@ -209,9 +211,9 @@ function EntryForm({ existing }: { existing?: GameRecord }) {
           {suggestions.length > 0 && (
             <div className="flex flex-wrap gap-2" role="group" aria-label="Frühere Gegner" data-testid="opponent-suggestions">
               {suggestions.map((n) => (
-                <button key={n} type="button" className="min-h-9 rounded-full border border-input px-3 text-sm font-medium hover:bg-muted" onClick={() => set({ opponent: n })}>
+                <Button key={n} type="button" variant="outline" className="h-9 rounded-full px-3 text-sm" onClick={() => set({ opponent: n })}>
                   {n}
-                </button>
+                </Button>
               ))}
             </div>
           )}
@@ -273,35 +275,19 @@ function EntryForm({ existing }: { existing?: GameRecord }) {
         </Field>
 
         <Field title="Notiz" hint="(optional)">
-          <textarea
-            aria-label="Notiz"
-            rows={2}
-            value={f.note}
-            onChange={(e) => set({ note: e.target.value })}
-            placeholder="z. B. Turm auf e8 übersehen"
-            className="w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
-          />
+          <Textarea aria-label="Notiz" rows={2} value={f.note} onChange={(e) => set({ note: e.target.value })} placeholder="z. B. Turm auf e8 übersehen" />
         </Field>
 
-        <section className="flex flex-col gap-2">
-          <button type="button" className="flex items-center gap-1.5 self-start text-[15px] font-semibold text-brass-text" aria-expanded={showPgn} onClick={() => setShowPgn((s) => !s)}>
+        <Collapsible open={showPgn} onOpenChange={setShowPgn} render={<section />} className="flex flex-col gap-2">
+          <CollapsibleTrigger render={<Button type="button" variant="link" />} className="h-auto gap-1.5 self-start p-0 text-[15px] font-semibold text-brass-text">
             <ChevronDown className={cn('size-4 transition-transform', !showPgn && '-rotate-90')} />
             Züge einfügen (PGN)
-          </button>
-          {showPgn && (
-            <>
-              <textarea
-                aria-label="Züge (PGN)"
-                rows={4}
-                value={f.pgn}
-                onChange={(e) => set({ pgn: e.target.value })}
-                placeholder="1. e4 e5 2. Sf3 Sc6 …"
-                className="w-full rounded-lg border border-input bg-transparent px-2.5 py-2 font-mono text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
-              />
-              <p className="text-sm text-muted-foreground">Deutsche (Sf3, Lxc6+, e8=D) oder englische Schreibweise (Nf3, Bxc6+, e8=Q). Mit Zügen wird die Partie wie jede andere analysiert und es entstehen Puzzles aus deinen Fehlern.</p>
-            </>
-          )}
-        </section>
+          </CollapsibleTrigger>
+          <CollapsibleContent className="flex flex-col gap-2">
+            <Textarea aria-label="Züge (PGN)" rows={4} value={f.pgn} onChange={(e) => set({ pgn: e.target.value })} placeholder="1. e4 e5 2. Sf3 Sc6 …" className="min-h-24 font-mono text-sm" />
+            <p className="text-sm text-muted-foreground">Deutsche (Sf3, Lxc6+, e8=D) oder englische Schreibweise (Nf3, Bxc6+, e8=Q). Mit Zügen wird die Partie wie jede andere analysiert und es entstehen Puzzles aus deinen Fehlern.</p>
+          </CollapsibleContent>
+        </Collapsible>
 
         {error && (
           <p className="text-sm font-medium text-destructive" role="alert" data-testid="board-error">
