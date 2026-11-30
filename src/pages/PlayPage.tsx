@@ -257,6 +257,7 @@ export function PlayPage({ active = true }: { active?: boolean }) {
       advantage={material.advantage[color]}
       active={!!session && !result && turn === color}
       thinking={thinking && players[color].isEngine}
+      stopped={engineCrashed && players[color].isEngine}
     />
   );
 

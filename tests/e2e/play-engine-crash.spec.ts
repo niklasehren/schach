@@ -28,10 +28,14 @@ test('Spiel-Engine stürzt ab: Meldung, „Stockfish neu starten“, Partie geht
   await expect(alert).toContainText('Stockfish ist abgestürzt');
   await expect(page.getByTestId('status')).not.toHaveText('Stockfish ist am Zug');
   await expect(page.locator('.movelist-move').filter({ visible: true })).toHaveCount(1);
+  // Kopfzeile über dem Brett: „Stockfish angehalten“ statt „am Zug“
+  await expect(page.getByTestId('player-black')).toContainText('Stockfishangehalten');
+  await expect(page.getByTestId('player-black')).not.toContainText('am Zug');
   await page.screenshot({ path: `test-results/spiel-absturz-${test.info().project.name}.png` });
 
   await page.getByTestId('engine-restart').click();
   await expect(alert).toHaveCount(0);
+  await expect(page.getByTestId('player-black')).not.toContainText('angehalten');
   // Stockfish antwortet in derselben Partie
   await expect(page.locator('.movelist-move').filter({ visible: true })).toHaveCount(2, { timeout: 15_000 });
   await expect(page.getByTestId('status')).toHaveText('Du bist am Zug');
@@ -52,6 +56,7 @@ test('Spiel-Engine blockiert: Partie startet mit Meldung, nach Freigabe zieht St
   await page.getByRole('button', { name: 'Partie starten' }).click();
   await expect(page.getByTestId('engine-crashed')).toContainText('Stockfish ist abgestürzt');
   await expect(page.locator('.movelist-move').filter({ visible: true })).toHaveCount(0);
+  await expect(page.getByTestId('player-white')).toContainText('Stockfishangehalten');
 
   await page.unroute(engineFile);
   await page.getByTestId('engine-restart').click();

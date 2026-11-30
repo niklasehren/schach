@@ -14,6 +14,8 @@ type Props = {
   advantage: number;
   active: boolean;
   thinking?: boolean;
+  /** Engine abgestürzt: „angehalten“ statt „am Zug“ */
+  stopped?: boolean;
   /** Restzeit, z. B. „9:58“ (beim Ansehen von Chess.com-Partien) */
   clock?: string;
 };
@@ -37,14 +39,15 @@ export function ColorSwatch({ color, className }: { color: Color | 'random'; cla
 }
 
 /** Zeile über bzw. unter dem Brett: Name, geschlagene Figuren, Materialvorsprung, Uhr */
-export function PlayerBar({ player, color, captured, advantage, active, thinking, clock }: Props) {
+export function PlayerBar({ player, color, captured, advantage, active, thinking, stopped, clock }: Props) {
   const opponent: Color = color === 'white' ? 'black' : 'white';
   return (
     <div className="player flex h-(--bar-height) min-w-0 items-center gap-2 px-0.5" data-testid={`player-${color}`}>
       <ColorSwatch color={color} />
       <span className="truncate font-bold">
         {player.name}
-        {active && <span className="ml-2 text-[15px] font-normal text-muted-foreground">am Zug</span>}
+        {active && stopped && <span className="ml-2 text-[15px] font-normal text-destructive">angehalten</span>}
+        {active && !stopped && <span className="ml-2 text-[15px] font-normal text-muted-foreground">am Zug</span>}
       </span>
       {player.detail && <span className="text-[15px] whitespace-nowrap text-muted-foreground">{player.detail}</span>}
       {thinking && <span className="size-3.5 animate-spin rounded-full border-2 border-border border-t-primary" aria-label="denkt nach" />}
