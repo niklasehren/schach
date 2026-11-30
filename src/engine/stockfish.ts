@@ -195,10 +195,17 @@ export class Engine {
   }
 }
 
-/** Gemeinsame Engine für die ganze App: wird beim ersten Gebrauch gestartet. */
+/** Gemeinsame Engine für das Spielen gegen den Computer: wird beim ersten Gebrauch gestartet. */
 let shared: Engine | null = null;
 export function getEngine(): Engine {
   shared ??= new Engine();
+  return shared;
+}
+
+/** Nach einem Absturz: alte Engine beenden und eine neue starten (Optionen wie Spielstärke neu setzen!) */
+export function restartEngine(): Engine {
+  shared?.terminate();
+  shared = new Engine();
   return shared;
 }
 

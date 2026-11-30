@@ -22,11 +22,13 @@ import {
   type Player,
   type Session,
 } from '../chess/session';
-import { getEngine } from '../engine/stockfish';
+import { EngineCrashedError, getEngine, restartEngine } from '../engine/stockfish';
 import { buildAppGame, saveGame, setSetting } from '../db/games';
 import { href } from '../app/router';
 import { analysisQueue } from '../analysis/queue';
 import { Button } from '@/components/ui/button';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { RotateCcw, TriangleAlert } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { strengthLabel, strengthLevels, strengthOptions } from '../engine/strength';
 
@@ -61,6 +63,9 @@ export function PlayPage({ active = true }: { active?: boolean }) {
   const isLive = ply === history.length;
   const turn = turnColor(chess.current);
   const humanToMove = !!session && !result && !session.players[turn].isEngine;
+  /** Stockfish ist abgestürzt: Partie bleibt stehen, bis „Stockfish neu starten“ geklickt wird */
+  const [engineCrashed, setEngineCrashed] = useState(false);
+  const [restarting, setRestarting] = useState(false);
 
   const refresh = () => setVersion((v) => v + 1);
 
@@ -97,7 +102,7 @@ export function PlayPage({ active = true }: { active?: boolean }) {
 
   // Stockfish zieht, wenn er am Zug ist
   useEffect(() => {
-    if (!session || result || !session.players[turn].isEngine) return;
+    if (!session || result || engineCrashed || !session.players[turn].isEngine) return;
     if (gameStatus(chess.current).kind !== 'playing') return;
     const id = session.id;
     let cancelled = false;
@@ -105,7 +110,16 @@ export function PlayPage({ active = true }: { active?: boolean }) {
     (async () => {
       // Kurze, leicht schwankende Bedenkzeit, damit es sich natürlich anfühlt
       const started = Date.now();
-      const uci = await getEngine().bestMove(chess.current.fen(), 500);
+      let uci: string;
+      try {
+        uci = await getEngine().bestMove(chess.current.fen(), 500);
+      } catch (e) {
+        if (cancelled) return;
+        console.warn('Stockfish zieht nicht', e);
+        setThinking(false);
+        setEngineCrashed(true);
+        return;
+      }
       await wait(Math.max(0, 450 + Math.random() * 600 - (Date.now() - started)));
       if (cancelled || id !== session.id) return;
       chess.current.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
@@ -116,7 +130,25 @@ export function PlayPage({ active = true }: { active?: boolean }) {
       cancelled = true;
       setThinking(false);
     };
-  }, [version, session, result]);
+  }, [version, session, result, engineCrashed]);
+
+  /** Neue Engine mit der Spielstärke der laufenden Partie; danach zieht Stockfish in der aktuellen Stellung weiter */
+  async function restartStockfish() {
+    if (!session) return;
+    setRestarting(true);
+    try {
+      const engine = restartEngine();
+      await engine.newGame();
+      await engine.setOptions(strengthOptions(strengthLevels[session.setup.strengthIndex]));
+      setEngineCrashed(false);
+      refresh();
+    } catch (e) {
+      console.warn('Stockfish startet nicht', e);
+      setEngineCrashed(true);
+    } finally {
+      setRestarting(false);
+    }
+  }
 
   const start = useCallback(async () => {
     saveSetup(setup);
@@ -129,10 +161,18 @@ export function PlayPage({ active = true }: { active?: boolean }) {
     setConfirmResign(false);
     setPendingPromotion(null);
     setOrientation(s.orientation);
+    setEngineCrashed(false);
     if (setup.mode === 'computer') {
-      const engine = getEngine();
-      await engine.newGame();
-      await engine.setOptions(strengthOptions(strengthLevels[setup.strengthIndex]));
+      try {
+        // Nach einem früheren Absturz gleich eine frische Engine nehmen
+        const engine = getEngine().crashed ? restartEngine() : getEngine();
+        await engine.newGame();
+        await engine.setOptions(strengthOptions(strengthLevels[setup.strengthIndex]));
+      } catch (e) {
+        if (!(e instanceof EngineCrashedError)) throw e;
+        // Partie trotzdem zeigen – mit Meldung und „Stockfish neu starten“
+        setEngineCrashed(true);
+      }
     }
     setSession(s);
     refresh();
@@ -224,7 +264,7 @@ export function PlayPage({ active = true }: { active?: boolean }) {
     if (!session) return '';
     if (result) return '';
     const p = session.players[turn];
-    if (p.isEngine) return 'Stockfish ist am Zug';
+    if (p.isEngine) return engineCrashed ? '' : 'Stockfish ist am Zug';
     const check = chess.current.inCheck() ? ' – Schach!' : '';
     if (p.name === 'Du') return `Du bist am Zug${check}`;
     return `${p.name} ist am Zug${check}`;
@@ -277,6 +317,19 @@ export function PlayPage({ active = true }: { active?: boolean }) {
               <p className="min-h-7 text-lg font-semibold" data-testid="status" aria-live="polite">
                 {statusLine()}
               </p>
+            )}
+
+            {engineCrashed && !result && (
+              <Alert variant="destructive" data-testid="engine-crashed">
+                <TriangleAlert />
+                <AlertTitle className="text-[15px]">Stockfish ist abgestürzt</AlertTitle>
+                <AlertDescription className="flex flex-col items-start gap-3 text-[15px]">
+                  <p>Die Partie bleibt erhalten. Nach dem Neustart zieht Stockfish in dieser Stellung weiter.</p>
+                  <Button type="button" variant="outline" size="lg" className="h-10 text-[15px] text-foreground" onClick={restartStockfish} disabled={restarting} data-testid="engine-restart">
+                    <RotateCcw data-icon="inline-start" /> Stockfish neu starten
+                  </Button>
+                </AlertDescription>
+              </Alert>
             )}
 
             <MoveList moves={history.map((m) => m.san)} currentPly={ply} onSelect={goTo} />
