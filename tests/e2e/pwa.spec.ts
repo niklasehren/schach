@@ -153,7 +153,8 @@ test.describe('iPhone', () => {
 
   test('Als installierte App: Hinweis auf den eigenen Speicher und einmal anmelden', async ({ browser }) => {
     test.skip(test.info().project.name !== 'handy', 'nur am Handy');
-    const context = await browser.newContext({ ...test.info().project.use, baseURL: 'http://localhost:5173' });
+    // baseURL kommt aus der Playwright-Config (Dev-Server auf eigenem Port)
+    const context = await browser.newContext({ ...test.info().project.use });
     await context.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
     const page = await context.newPage();
     await page.goto('/');
