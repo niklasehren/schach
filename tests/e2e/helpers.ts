@@ -68,8 +68,8 @@ export async function runImport(page: Page, name: string, range: 'Alle' | 'Letzt
 }
 
 
-/** Chess.com liefert genau die Partie vom 12.11. gegen „Gegner7“ (Zwischenzug-Partie); danach Analyse abwarten */
-export async function importZwischenzug(page: Page) {
+/** Chess.com liefert genau die Partie vom 12.11. gegen „Gegner7“ (Zwischenzug-Partie); danach Analyse abwarten (wait: false → nicht warten) */
+export async function importZwischenzug(page: Page, { wait = true }: { wait?: boolean } = {}) {
   const month = fixture('chesscom-zwischenzug.json');
   await page.route('https://api.chess.com/**', (route) => {
     const path = new URL(route.request().url()).pathname;
@@ -81,5 +81,5 @@ export async function importZwischenzug(page: Page) {
   await page.getByRole('button', { name: 'Partien importieren' }).click();
   await expect(page.getByTestId('import-result')).toContainText('1 neue Partie');
   await page.getByRole('link', { name: 'Partien', exact: true }).click();
-  await expect(page.getByTestId('analysis-count')).toHaveText('Alle Partien analysiert', { timeout: 90000 });
+  if (wait) await expect(page.getByTestId('analysis-count')).toHaveText('Alle Partien analysiert', { timeout: 90000 });
 }

@@ -3,6 +3,7 @@ import { href } from '../app/router';
 import { analysisQueue } from '../analysis/queue';
 import { formatDate } from '../chess/format';
 import { MiniBoard } from '../components/MiniBoard';
+import { AnalysisCrashed } from '../components/AnalysisPanel';
 import { InstallHintBanner } from '../components/InstallHint';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -218,6 +219,7 @@ function RecentGames({ d }: { d: OverviewData }) {
 function AnalysisLine({ d }: { d: OverviewData }) {
   const q = d.queue;
   const done = q.processed >= q.total;
+  if (q.status === 'crashed') return <AnalysisCrashed className="mt-10 max-w-xl" />;
   return (
     <p className="mt-10 flex flex-wrap items-center gap-x-4 gap-y-1 border-t pt-4 text-[15px] text-muted-foreground" data-testid="overview-analysis">
       <span>

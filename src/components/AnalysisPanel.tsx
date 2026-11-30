@@ -3,6 +3,8 @@ import { useQueueState } from '../analysis/useQueue';
 import { formatDate } from '../chess/format';
 import { Progress } from '@/components/ui/progress';
 import { Button } from '@/components/ui/button';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { RotateCcw, TriangleAlert } from 'lucide-react';
 
 function duration(ms: number): string {
   const min = Math.round(ms / 60000);
@@ -13,10 +15,27 @@ function duration(ms: number): string {
   return `etwa ${h} Std.${rest ? ` ${rest} Min.` : ''}`;
 }
 
+/** Stockfish ist abgestürzt: verständliche Meldung und Neustart (Zwischenstand bleibt erhalten) */
+export function AnalysisCrashed({ className }: { className?: string }) {
+  return (
+    <Alert variant="destructive" className={className} data-testid="analysis-crashed">
+      <TriangleAlert />
+      <AlertTitle className="text-[15px]">Analyse angehalten</AlertTitle>
+      <AlertDescription className="flex flex-col items-start gap-3 text-[15px]">
+        <p>Die Schach-Engine (Stockfish) ist abgestürzt. Bereits berechnete Stellungen sind gespeichert, beim Neustart geht es an derselben Stelle weiter.</p>
+        <Button type="button" variant="outline" size="lg" className="h-10 text-[15px] text-foreground" onClick={() => analysisQueue.restart()} data-testid="analysis-restart">
+          <RotateCcw data-icon="inline-start" /> Analyse neu starten
+        </Button>
+      </AlertDescription>
+    </Alert>
+  );
+}
+
 /** Stand der Hintergrund-Analyse als ruhige Zeile; Pause/Weiter nur, solange noch Partien offen sind – ehrlich: läuft nur bei geöffneter App */
 export function AnalysisPanel() {
   const s = useQueueState();
   if (s.total === 0) return null;
+  if (s.status === 'crashed') return <AnalysisCrashed className="max-w-xl" />;
   const left = s.total - s.processed;
   const finished = left === 0;
   const label =

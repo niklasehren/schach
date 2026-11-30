@@ -1,5 +1,5 @@
 import { liveQuery, type Subscription } from 'dexie';
-import { Engine, type SearchLimit } from '../engine/stockfish';
+import { Engine, EngineCrashedError, type SearchLimit } from '../engine/stockfish';
 import { db, type AnalysisRecord, type GameRecord } from '../db/schema';
 import { getSetting, setSetting } from '../db/games';
 import { analyseGame, DEFAULT_LIMIT } from './analyze';
@@ -8,8 +8,11 @@ import { withErrorTypes } from './errorTypes';
 import { hasMoves } from '../db/boardGames';
 
 export type QueueState = {
-  /** running = rechnet, paused = vom Nutzer angehalten, yielding = wartet, weil gerade gegen den Computer gespielt wird */
-  status: 'starting' | 'running' | 'paused' | 'yielding' | 'idle';
+  /**
+   * running = rechnet, paused = vom Nutzer angehalten, yielding = wartet, weil gerade gegen den Computer gespielt wird,
+   * crashed = Stockfish ist abgestürzt; steht, bis die Analyse neu gestartet wird (restart)
+   */
+  status: 'starting' | 'running' | 'paused' | 'yielding' | 'idle' | 'crashed';
   processed: number;
   total: number;
   current: { gameId: string; date: number; position: number; positions: number } | null;
@@ -28,6 +31,7 @@ export class AnalysisQueue {
   private listeners = new Set<(s: QueueState) => void>();
   private paused = false;
   private yielding = false;
+  private crashed = false;
   private looping = false;
   private started = false;
   private priority: string | null = null;
@@ -51,6 +55,7 @@ export class AnalysisQueue {
   }
 
   private statusNow(): QueueState['status'] {
+    if (this.crashed) return 'crashed';
     if (this.paused) return 'paused';
     if (this.yielding) return 'yielding';
     return this.looping ? 'running' : 'idle';
@@ -109,6 +114,34 @@ export class AnalysisQueue {
     if (!on) this.wake();
   }
 
+  /**
+   * Nach einem Absturz: neue Engine starten und an derselben Stelle weiterrechnen
+   * (der Zwischenstand der angefangenen Partie liegt in IndexedDB).
+   */
+  restart() {
+    this.engine?.terminate();
+    this.engine = null;
+    this.crashed = false;
+    this.set({ status: this.statusNow() });
+    this.wake();
+  }
+
+  /** Stockfish ist abgestürzt: Engine verwerfen, anhalten und auf „Analyse neu starten“ warten */
+  private markCrashed(error: unknown) {
+    console.warn('Analyse angehalten', error);
+    this.engine?.terminate();
+    this.engine = null;
+    this.crashed = true;
+    this.set({ status: 'crashed', current: null });
+  }
+
+  /** Engine holen; nach einem Absturz gibt es erst nach restart() wieder eine */
+  private useEngine(): Engine {
+    if (this.crashed) throw new EngineCrashedError();
+    this.engine ??= this.makeEngine();
+    return this.engine;
+  }
+
   /** Diese Partie als Nächstes analysieren */
   prioritize(gameId: string) {
     this.priority = gameId;
@@ -132,22 +165,31 @@ export class AnalysisQueue {
         return (ev.pv?.length ?? 0) < minLength;
       });
     if (todo.length === 0) return;
-    this.engine ??= this.makeEngine();
+    const engine = this.useEngine();
     const evals = [...analysis.evals];
-    for (const i of todo) {
-      const fresh = await this.engine.evaluate(fens[i], analysis.limit);
-      if ((fresh.pv?.length ?? 0) > (evals[i]?.pv?.length ?? 0)) evals[i] = { ...evals[i]!, pv: fresh.pv, best: evals[i]!.best ?? fresh.best };
+    try {
+      for (const i of todo) {
+        const fresh = await engine.evaluate(fens[i], analysis.limit);
+        if ((fresh.pv?.length ?? 0) > (evals[i]?.pv?.length ?? 0)) evals[i] = { ...evals[i]!, pv: fresh.pv, best: evals[i]!.best ?? fresh.best };
+      }
+    } catch (e) {
+      if (e instanceof EngineCrashedError) this.markCrashed(e);
+      throw e;
     }
     await db.analyses.update(gameId, { evals, updatedAt: Date.now() });
   }
 
   /** Eine einzelne Stellung bewerten (z. B. einen anderen Zug im Puzzle prüfen) – mit derselben Engine und Tiefe */
   async evaluate(fen: string) {
-    this.engine ??= this.makeEngine();
-    return this.engine.evaluate(fen, this.limit);
+    try {
+      return await this.useEngine().evaluate(fen, this.limit);
+    } catch (e) {
+      if (e instanceof EngineCrashedError && !this.crashed) this.markCrashed(e);
+      throw e;
+    }
   }
 
-  private shouldStop = () => this.paused || this.yielding;
+  private shouldStop = () => this.paused || this.yielding || this.crashed;
 
   private wake() {
     if (!this.started || this.looping || this.shouldStop()) return;
@@ -197,15 +239,21 @@ export class AnalysisQueue {
   }
 
   private async analyse(game: GameRecord) {
-    this.engine ??= this.makeEngine();
-    const engineName = (await this.engine.info()).name;
+    const engine = this.useEngine();
+    let engineName: string;
+    try {
+      engineName = (await engine.info()).name;
+    } catch (e) {
+      this.markCrashed(e);
+      return;
+    }
     const existing = await db.analyses.get(game.id);
     // Zwischenstand nur übernehmen, wenn er mit derselben Einstellung gerechnet wurde
     const resume = existing?.status === 'partial' && JSON.stringify(existing.limit) === JSON.stringify(this.limit) ? existing : undefined;
     const startedAt = performance.now();
     this.set({ current: { gameId: game.id, date: game.date, position: 0, positions: game.plies + 1 } });
     try {
-      const record = await analyseGame(game, this.engine, this.limit, {
+      const record = await analyseGame(game, engine, this.limit, {
         engineName,
         resume: resume?.evals,
         previousMs: resume?.ms ?? 0,
@@ -235,6 +283,11 @@ export class AnalysisQueue {
         await syncPuzzlesForGame(game.id).catch((e) => console.warn('Puzzles nicht erzeugt', e));
       }
     } catch (e) {
+      // Absturz der Engine: die Partie kann nichts dafür – nicht als „fehlgeschlagen“ speichern, Zwischenstand bleibt
+      if (e instanceof EngineCrashedError || engine.crashed) {
+        this.markCrashed(e);
+        return;
+      }
       console.warn('Analyse fehlgeschlagen', game.id, e);
       const now = Date.now();
       await db.analyses.put({

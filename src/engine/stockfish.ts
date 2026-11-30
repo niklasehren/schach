@@ -16,8 +16,18 @@ export type EngineInfo = {
 export type Transport = {
   send: (cmd: string) => void;
   onLine: (cb: (line: string) => void) => void;
+  /** Absturz der Engine (z. B. Worker lädt nicht, WebAssembly-Fehler, zu wenig Speicher) */
+  onError?: (cb: (error: Error) => void) => void;
   terminate: () => void;
 };
+
+/** Die Engine ist abgestürzt; diese Instanz beantwortet keine Anfragen mehr – eine neue starten */
+export class EngineCrashedError extends Error {
+  constructor(cause?: string) {
+    super(cause ? `Stockfish ist abgestürzt: ${cause}` : 'Stockfish ist abgestürzt');
+    this.name = 'EngineCrashedError';
+  }
+}
 
 export function workerTransport(url = ENGINE_URL): Transport {
   const worker = new Worker(url);
@@ -25,6 +35,13 @@ export function workerTransport(url = ENGINE_URL): Transport {
     send: (cmd) => worker.postMessage(cmd),
     onLine: (cb) => {
       worker.onmessage = (e: MessageEvent<string>) => cb(String(e.data));
+    },
+    onError: (cb) => {
+      worker.onerror = (e: ErrorEvent) => {
+        e.preventDefault();
+        cb(new Error(e.message || 'Fehler im Web Worker'));
+      };
+      worker.onmessageerror = () => cb(new Error('Nachricht der Engine nicht lesbar'));
     },
     terminate: () => worker.terminate(),
   };
@@ -42,13 +59,33 @@ export class Engine {
   private ready: Promise<EngineInfo>;
   /** Befehle laufen nacheinander, nie gleichzeitig */
   private queue: Promise<unknown> = Promise.resolve();
+  /** Gesetzt, sobald die Engine abgestürzt ist */
+  private crash: EngineCrashedError | null = null;
+  /** Offene Anfragen, die bei einem Absturz mit Fehler enden (statt ewig zu warten) */
+  private pending = new Set<(error: Error) => void>();
 
   constructor(transport: Transport = workerTransport()) {
     this.transport = transport;
     transport.onLine((line) => {
       for (const listener of this.listeners) listener(line);
     });
+    transport.onError?.((error) => this.fail(error));
     this.ready = this.handshake();
+    // Ein Absturz vor der ersten Anfrage soll nicht als unbehandelter Fehler in der Konsole landen
+    this.ready.catch(() => undefined);
+  }
+
+  /** true, wenn die Engine abgestürzt ist und ersetzt werden muss */
+  get crashed(): boolean {
+    return this.crash !== null;
+  }
+
+  private fail(error: Error) {
+    if (this.crash) return;
+    this.crash = new EngineCrashedError(error.message);
+    this.listeners.clear();
+    for (const reject of this.pending) reject(this.crash);
+    this.pending.clear();
   }
 
   info(): Promise<EngineInfo> {
@@ -61,16 +98,24 @@ export class Engine {
 
   /** Schickt Befehle und wartet auf die erste Antwortzeile, für die `done` zutrifft. */
   private request(cmds: string[], done: (line: string) => boolean, onLine?: (line: string) => void): Promise<string> {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
+      if (this.crash) return reject(this.crash);
       const listener = (line: string) => {
         onLine?.(line);
         if (done(line)) {
           this.listeners.delete(listener);
+          this.pending.delete(reject);
           resolve(line);
         }
       };
       this.listeners.add(listener);
-      for (const c of cmds) this.send(c);
+      this.pending.add(reject);
+      try {
+        for (const c of cmds) this.send(c);
+      } catch (e) {
+        // Senden an einen beendeten oder kaputten Worker
+        this.fail(e instanceof Error ? e : new Error(String(e)));
+      }
     });
   }
 
