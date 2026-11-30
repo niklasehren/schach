@@ -29,3 +29,35 @@ test('Stockfish stürzt ab: Meldung, „Analyse neu starten“ rechnet zu Ende',
   await expect(page.getByTestId('analysis-count')).toHaveText('Alle Partien analysiert', { timeout: 90_000 });
   expect(loads).toBe(2);
 });
+
+// Wie „Request blocking“ in den Chrome-DevTools: die Engine-Datei lädt gar nicht (ERR_BLOCKED_BY_CLIENT)
+test('Engine-Datei blockiert: Meldung nach dem Laden auf Partien und Übersicht, nach Freigabe neu starten', async ({ page }) => {
+  test.setTimeout(120_000);
+  const engineFile = '**/engine/stockfish-19-lite-single.js';
+  await page.route(engineFile, (route) => route.abort('blockedbyclient'));
+
+  // Noch nicht analysierte Partie: Brettpartie mit Zügen
+  await page.goto('/#/brett');
+  await page.getByRole('group', { name: 'Ergebnis' }).getByRole('button', { name: 'Sieg' }).click();
+  await page.getByRole('group', { name: 'Meine Farbe' }).getByRole('button', { name: 'Weiß' }).click();
+  await page.getByLabel('Gegner', { exact: true }).fill('Lena');
+  await page.getByRole('button', { name: 'Züge einfügen (PGN)' }).click();
+  await page.getByLabel('Züge (PGN)').fill('1. e4 e5 2. Sf3 Sc6 3. Lb5 a6');
+  await page.getByTestId('board-save').click();
+  await expect(page.getByTestId('game-header')).toContainText('Sieg');
+
+  // Seite neu laden (Engine bleibt blockiert)
+  await page.reload();
+  await page.getByRole('link', { name: 'Partien', exact: true }).filter({ visible: true }).first().click();
+  await expect(page.getByTestId('analysis-crashed').filter({ visible: true })).toContainText('Analyse angehalten', { timeout: 15_000 });
+  await page.getByRole('link', { name: 'Übersicht' }).filter({ visible: true }).first().click();
+  await expect(page.getByTestId('analysis-crashed').filter({ visible: true })).toContainText('Analyse angehalten');
+
+  // Blockierung aufheben, neu starten → fertig analysiert
+  await page.unroute(engineFile);
+  await page.getByRole('link', { name: 'Partien', exact: true }).filter({ visible: true }).first().click();
+  await page.getByTestId('analysis-restart').filter({ visible: true }).click();
+  await expect(page.getByTestId('analysis-crashed')).toHaveCount(0);
+  await expect(page.getByTestId('analysis-count')).toHaveText('Alle Partien analysiert', { timeout: 90_000 });
+  await expect(page.getByTestId('game-row').getByTestId('status-open')).toHaveCount(0);
+});
