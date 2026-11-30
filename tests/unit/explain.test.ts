@@ -61,6 +61,14 @@ describe('Erklärungen in einfacher Sprache', () => {
     expect(e.better[0].text).toContain('[[zwischenzug|Zwischenzug]]');
   });
 
+  it('Drohung übersehen mit Bauernzug: der Zug wird nur einmal genannt (kein „nach b3, b3“)', () => {
+    const e = explain({ ...se5, played: 'b2b3' });
+    expect(e.played[0].rule).toBe('threatMissed');
+    expect(plainText(e.played[0].text)).toContain('Dein Zug (Bauer von b2 nach b3) ändert daran nichts.');
+    // Figurenzüge behalten die Notation
+    expect(plainText(explain({ ...se5, played: 'a1b1' }).played[0].text)).toContain('Dein Zug (Turm von a1 nach b1, Tb1) ändert daran nichts.');
+  });
+
   it('14. Se5: Drohung übersehen zuerst, Le3 rettet und deckt d4', () => {
     const e = explain(se5);
     expect(e.played.map((i) => i.rule)).toEqual(['threatMissed', 'undefendedTaken']);

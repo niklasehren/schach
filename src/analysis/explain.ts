@@ -156,8 +156,12 @@ function phrase(m: Move, mine: boolean): { subject: string; verb: string; rest: 
 }
 /** Notation nur in Klammern hinter dem Satzteil */
 /** „(Dame von f3 nach f1, Df1)“ – für Stellen, an denen nur auf den Zug verwiesen wird */
-const phraseText = (m: Move) => `(${nouns[m.piece].noun} von ${m.from} nach ${m.to}, ${toGermanSan(m.san)})`;
+const phraseText = (m: Move) => `(${nouns[m.piece].noun} von ${m.from} nach ${m.to}${plainPawnPush(m) ? '' : `, ${toGermanSan(m.san)}`})`;
 const san = (m: Move) => `(${toGermanSan(m.san)})`;
+/** Einfacher Bauernzug ohne Schach: die Notation („b3“) wäre nur das Zielfeld noch einmal */
+const plainPawnPush = (m: Move) => m.piece === 'p' && !m.captured && !m.promotion && !isCheck(m);
+/** „ (Df1)“ hinter einem Satzteil, der Start- und Zielfeld schon nennt – entfällt bei einfachen Bauernzügen */
+const sanAfter = (m: Move) => (plainPawnPush(m) ? '' : ` ${san(m)}`);
 const isCheck = (m: Move) => m.san.includes('+') || m.san.includes('#');
 
 /** UCI-Züge nacheinander ausführen; bricht bei einem ungültigen Zug ab */
@@ -278,7 +282,7 @@ export function explain(input: ExplainInput): Explanation {
         // Hat mein Zug sogar die Deckung weggenommen?
         const lostCover = !undefendedBefore && !defended(afterChess, square, me) && playedMove.from !== p.square;
         const notSolved = lostCover
-          ? ` Dein Zug löst das nicht – im Gegenteil: ${cap(my(playedMove.piece))} zieht von ${playedMove.from} nach ${playedMove.to} weg ${san(playedMove)} und deckt ${theAcc(p.type)} danach nicht mehr.`
+          ? ` Dein Zug löst das nicht – im Gegenteil: ${cap(my(playedMove.piece))} zieht von ${playedMove.from} nach ${playedMove.to} weg${sanAfter(playedMove)} und deckt ${theAcc(p.type)} danach nicht mehr.`
           : ` Dein Zug ${phraseText(playedMove)} ändert daran nichts.`;
         played.push({
           rule: 'threatMissed',
@@ -314,12 +318,12 @@ export function explain(input: ExplainInput): Explanation {
       // Wie antwortet der Gegner?
       let how: string;
       if (isCheck(playedMove)) {
-        if (r0.piece === 'k') how = `${oppName} zieht einfach den König von ${r0.from} nach ${r0.to} weg ${san(r0)}`;
+        if (r0.piece === 'k') how = `${oppName} zieht einfach den König von ${r0.from} nach ${r0.to} weg${sanAfter(r0)}`;
         else if (r0.captured && r0.to === playedMove.to) how = `${oppName} schlägt ${myAcc(r0.captured)} auf ${r0.to} mit ${nouns[r0.piece].fem ? 'der' : 'dem'} ${nouns[r0.piece].acc} von ${r0.from} ${san(r0)}`;
-        else how = `${oppName} stellt ${theAcc(r0.piece)} von ${r0.from} nach ${r0.to} dazwischen ${san(r0)}`;
+        else how = `${oppName} stellt ${theAcc(r0.piece)} von ${r0.from} nach ${r0.to} dazwischen${sanAfter(r0)}`;
       } else {
         const p = phrase(r0, false);
-        how = `${oppName} antwortet: ${p.subject} ${p.verb} ${p.rest} ${san(r0)}`;
+        how = `${oppName} antwortet: ${p.subject} ${p.verb} ${p.rest}${sanAfter(r0)}`;
       }
       const parts: string[] = [];
       if (newTarget) {
@@ -370,7 +374,7 @@ export function explain(input: ExplainInput): Explanation {
       });
     } else {
       const p = phrase(r, false);
-      played.push({ rule: 'pieceTaken', text: `${zwar}${zwar ? p.subject : cap(p.subject)} ${p.verb} ${p.rest} ${san(r)}${loses}.` });
+      played.push({ rule: 'pieceTaken', text: `${zwar}${zwar ? p.subject : cap(p.subject)} ${p.verb} ${p.rest}${sanAfter(r)}${loses}.` });
     }
     covered.add(r.to);
   }
@@ -445,7 +449,7 @@ export function explain(input: ExplainInput): Explanation {
         text:
           input.before.mate === 1
             ? `${cap(bp.subject)} ${bp.verb} ${bp.rest} – das ist sofort Matt ${san(best)}.`
-            : `Hier gab es ein ${terms.t('erzwungenesMatt', 'erzwungenes Matt', 'der Gegner kann es nicht mehr verhindern')} in ${input.before.mate} Zügen. Es beginnt so: ${bp.subject} ${bp.verb} ${bp.rest} ${san(best)}.`,
+            : `Hier gab es ein ${terms.t('erzwungenesMatt', 'erzwungenes Matt', 'der Gegner kann es nicht mehr verhindern')} in ${input.before.mate} Zügen. Es beginnt so: ${bp.subject} ${bp.verb} ${bp.rest}${sanAfter(best)}.`,
       });
     }
 
@@ -466,7 +470,7 @@ export function explain(input: ExplainInput): Explanation {
         better.push({
           rule: 'zwischenzug',
           text:
-            `Statt ${theAcc(threat.type)} wegzuziehen, ${bp.verb} ${bp.subject} ${bp.rest} ${san(best)}${withCheck ? ', und zwar mit Schach' : ''}. ` +
+            `Statt ${theAcc(threat.type)} wegzuziehen, ${bp.verb} ${bp.subject} ${bp.rest}${sanAfter(best)}${withCheck ? ', und zwar mit Schach' : ''}. ` +
             `Das ist ein ${terms.t('zwischenzug', 'Zwischenzug', 'ein Zug, auf den der Gegner sofort reagieren muss')}` +
             (noTime ? `: Er hat keine Zeit, ${myAcc(threat.type)} zu schlagen.` : '.'),
         });
@@ -478,7 +482,7 @@ export function explain(input: ExplainInput): Explanation {
           const p2 = phrase(next, true);
           better.push({
             rule: 'zwischenzug',
-            text: `Danach ${p2.verb} ${p2.subject} ${p2.rest} ${san(next)}${isCheck(next) ? ', wieder mit Schach' : ''}. ${cap(pronNom(threat.type))} ist aus der Gefahr${back}.`,
+            text: `Danach ${p2.verb} ${p2.subject} ${p2.rest}${sanAfter(next)}${isCheck(next) ? ', wieder mit Schach' : ''}. ${cap(pronNom(threat.type))} ist aus der Gefahr${back}.`,
           });
         } else {
           better.push({ rule: 'zwischenzug', text: `Danach ist ${my(threat.type)} nicht mehr angegriffen${back}.` });
@@ -511,11 +515,11 @@ export function explain(input: ExplainInput): Explanation {
           text: `Dieser Zug ${san(best)} löst zwei Probleme auf einmal: ${cap(my(best.piece))} ist in Sicherheit, und ${pronNom(best.piece)} deckt jetzt ${theAcc(guarded.type)} auf ${guarded.square}.`,
         });
       } else if (rescued) {
-        better.push({ rule: 'rescue', text: `${cap(bp.subject)} ${bp.verb} ${bp.rest} ${san(best)} und ist dort in Sicherheit.` });
+        better.push({ rule: 'rescue', text: `${cap(bp.subject)} ${bp.verb} ${bp.rest}${sanAfter(best)} und ist dort in Sicherheit.` });
       } else if (guarded) {
         better.push({
           rule: 'defend',
-          text: `${cap(bp.subject)} ${bp.verb} ${bp.rest} ${san(best)} und deckt damit ${theAcc(guarded.type)} auf ${guarded.square}, ${nouns[guarded.type].fem ? 'die' : 'der'} ${guarded.afterMine ? 'nach deinem Zug ungedeckt war' : 'bisher ungedeckt war'}.`,
+          text: `${cap(bp.subject)} ${bp.verb} ${bp.rest}${sanAfter(best)} und deckt damit ${theAcc(guarded.type)} auf ${guarded.square}, ${nouns[guarded.type].fem ? 'die' : 'der'} ${guarded.afterMine ? 'nach deinem Zug ungedeckt war' : 'bisher ungedeckt war'}.`,
         });
       }
     }
@@ -526,11 +530,11 @@ export function explain(input: ExplainInput): Explanation {
         better.push({
           rule: 'capture',
           text:
-            `${cap(bp.subject)} ${bp.verb} ${bp.rest} ${san(best)}${withCheck ? ', und zwar mit Schach' : ''}.` +
+            `${cap(bp.subject)} ${bp.verb} ${bp.rest}${sanAfter(best)}${withCheck ? ', und zwar mit Schach' : ''}.` +
             (wasUndefended ? ` ${cap(theNom(best.captured))} war ${terms.t('ungedeckt', 'ungedeckt', `keine gegnerische Figur schützte ${pronAcc(best.captured)}`)}.` : ''),
         });
       } else if (withCheck) {
-        better.push({ rule: 'check', text: `${cap(bp.subject)} ${bp.verb} ${bp.rest} ${san(best)} und gibt Schach – der Gegner muss zuerst darauf reagieren.` });
+        better.push({ rule: 'check', text: `${cap(bp.subject)} ${bp.verb} ${bp.rest}${sanAfter(best)} und gibt Schach – der Gegner muss zuerst darauf reagieren.` });
       }
     }
 
