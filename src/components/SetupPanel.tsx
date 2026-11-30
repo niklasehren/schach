@@ -113,14 +113,15 @@ export function SetupPanel({ setup, onChange, onStart }: Props) {
                 <>
                   {' '}
                   {rating !== null ? 'Empfohlen für dich' : 'Empfohlen zum Einstieg'}:{' '}
-                  <button
+                  <Button
                     type="button"
-                    className="font-semibold text-brass-text underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    variant="link"
+                    className="inline h-auto p-0 align-baseline text-[length:inherit] font-semibold"
                     onClick={() => set({ strengthIndex: recommended, strengthChosen: true })}
                     data-testid="strength-recommended"
                   >
                     {strengthLabel(strengthLevels[recommended])}
-                  </button>
+                  </Button>
                   {setup.strengthIndex === recommended ? ' (gewählt).' : '.'}
                 </>
               )}

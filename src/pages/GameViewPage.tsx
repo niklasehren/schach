@@ -434,10 +434,11 @@ function ErrorList({ moves, labels, current, onPick }: { moves: MoveAnalysis[]; 
     <ol className="m-0 flex list-none flex-col p-0" data-testid="error-list">
       {moves.map((m) => (
         <li key={m.ply} className="border-t first:border-t-0">
-          <button
+          <Button
+            variant="ghost"
             className={cn(
-              '-mx-2 flex w-[calc(100%+1rem)] flex-wrap items-center gap-x-2.5 gap-y-1 rounded-md px-2 py-2.5 text-left transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-              current === m.ply - 1 && 'bg-muted',
+              '-mx-2 h-auto w-[calc(100%+1rem)] flex-wrap justify-start gap-x-2.5 gap-y-1 rounded-md px-2 py-2.5 text-left text-[length:inherit] font-normal whitespace-normal',
+              current === m.ply - 1 && 'bg-muted dark:bg-muted',
             )}
             onClick={() => onPick(m)}
           >
@@ -446,7 +447,7 @@ function ErrorList({ moves, labels, current, onPick }: { moves: MoveAnalysis[]; 
             <span className="text-muted-foreground">
               {[classText[m.class!], m.hanging && 'Figur eingestellt', m.allowedMate && 'Matt zugelassen', m.timeTrouble && 'Zeitnot'].filter(Boolean).join(', ')}
             </span>
-          </button>
+          </Button>
         </li>
       ))}
     </ol>

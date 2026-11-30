@@ -184,13 +184,14 @@ export function VariationCard({
           return (
             <li key={i} className="flex items-center gap-0.5">
               {num && <span className="text-muted-foreground">{num}</span>}
-              <button
-                className={cn('movelist-move rounded-md px-2 py-0.5 hover:bg-muted', step === i + 1 && 'is-current bg-primary text-primary-foreground hover:bg-primary')}
+              <Button
+                variant="ghost"
+                className={cn('movelist-move h-auto rounded-md px-2 py-0.5 text-[length:inherit] font-normal', step === i + 1 && 'is-current bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground dark:hover:bg-primary')}
                 onClick={() => onStep(i + 1)}
                 data-testid="variation-move"
               >
                 {toGermanSan(m.san)}
-              </button>
+              </Button>
             </li>
           );
         })}

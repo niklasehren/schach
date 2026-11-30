@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { BOARD_THEMES, getBoardTheme, getTheme, setBoardTheme, setTheme, type BoardTheme } from '../app/theme';
 import { PageTitle, Section, SectionContent, SectionDescription, SectionHeader, SectionTitle } from '@/components/Section';
 import { Switch } from '@/components/ui/switch';
+import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 import { AccountCard, AdminCard, PrivacyCard } from '../components/AccountSettings';
@@ -48,9 +49,10 @@ export function SettingsPage() {
         <SectionContent>
           <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Brett-Farben">
             {BOARD_THEMES.map((t) => (
-              <button
+              <Button
                 key={t.id}
                 type="button"
+                variant="ghost"
                 role="radio"
                 aria-checked={board === t.id}
                 data-testid={`board-${t.id}`}
@@ -59,8 +61,8 @@ export function SettingsPage() {
                   setBoardTheme(t.id);
                 }}
                 className={cn(
-                  'flex flex-col items-center gap-2 rounded-lg px-3 py-3 text-[15px] text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                  board === t.id && 'bg-muted font-semibold text-foreground',
+                  'h-auto flex-col gap-2 px-3 py-3 text-[15px] font-normal text-muted-foreground',
+                  board === t.id && 'bg-muted font-semibold text-foreground dark:bg-muted',
                 )}
               >
                 <span
@@ -69,7 +71,7 @@ export function SettingsPage() {
                   style={{ background: `repeating-conic-gradient(${t.dark} 0 25%, ${t.light} 0 50%) 0 0 / 50% 50%` }}
                 />
                 {t.label}
-              </button>
+              </Button>
             ))}
           </div>
         </SectionContent>

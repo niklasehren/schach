@@ -254,7 +254,7 @@ function BackupSection() {
           <Button variant="outline" size="lg" className="h-11 px-5 max-sm:flex-1" onClick={() => fileInput.current?.click()} disabled={busy}>
             Sicherung einlesen
           </Button>
-          <input
+          <Input
             ref={fileInput}
             type="file"
             accept="application/json,.json"

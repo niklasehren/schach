@@ -2,6 +2,7 @@ import { analysisQueue } from '../analysis/queue';
 import { useQueueState } from '../analysis/useQueue';
 import { formatDate } from '../chess/format';
 import { Progress } from '@/components/ui/progress';
+import { Button } from '@/components/ui/button';
 
 function duration(ms: number): string {
   const min = Math.round(ms / 60000);
@@ -43,14 +44,15 @@ export function AnalysisPanel() {
         </span>
         <span>–</span>
         <span data-testid="analysis-status">{label}</span>
-        <button
+        <Button
           type="button"
-          className="ml-1 font-semibold text-brass-text hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          variant="link"
+          className="ml-1 h-auto p-0 text-[15px] font-semibold"
           onClick={() => (s.status === 'paused' ? analysisQueue.resume() : analysisQueue.pause())}
           data-testid="analysis-toggle"
         >
           {s.status === 'paused' ? 'Weiter' : 'Pause'}
-        </button>
+        </Button>
       </p>
       <Progress value={s.total ? (s.processed / s.total) * 100 : 0} aria-label="Analyse-Fortschritt" className="h-1 max-w-md" />
       <p className="max-w-[70ch] text-sm">

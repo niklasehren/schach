@@ -11,6 +11,7 @@ import { usePuzzleSolver } from '../training/usePuzzleSolver';
 import { MoveNote, MoveNotes, PuzzleLayout, PuzzleMeta, PuzzleTitle } from './PuzzleLayout';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { Choice } from '@/components/Section';
 
 const exitToHub = () => (window.location.hash = href({ page: 'training' }));
 
@@ -47,27 +48,16 @@ export function GeneralCard() {
           <span className="text-[15px] text-muted-foreground">Puzzle-Rating</span>
         </span>
       </header>
-      <div role="group" aria-label="Auswahl der Puzzles" className="flex flex-wrap gap-1">
-        {(
-          [
-            ['weak', 'Passend zu meinen Schwächen'],
-            ['theme', 'Thema wählen'],
-          ] as const
-        ).map(([v, label]) => (
-          <button
-            key={v}
-            type="button"
-            aria-pressed={choice === v}
-            onClick={() => setChoice(v)}
-            className={cn(
-              'rounded-md px-2.5 py-1 text-[15px] text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-              choice === v && 'bg-muted font-semibold text-foreground',
-            )}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <Choice
+        label="Auswahl der Puzzles"
+        value={choice}
+        onChange={setChoice}
+        itemClassName="min-h-8 px-2.5 py-1"
+        options={[
+          { value: 'weak', label: 'Passend zu meinen Schwächen' },
+          { value: 'theme', label: 'Thema wählen' },
+        ]}
+      />
 
       {choice === 'weak' ? (
         <div className="flex flex-col gap-4">

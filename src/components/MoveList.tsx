@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { toGermanSan } from '../chess/game';
 import type { MoveClass } from '../db/schema';
 import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
 
 const markText: Record<MoveClass, { sym: string; label: string }> = {
   blunder: { sym: '??', label: 'Patzer' },
@@ -43,16 +44,17 @@ export function MoveList({ moves, currentPly, onSelect, marks }: Props) {
     const isCurrent = ply === currentPly;
     const mark = marks?.[ply];
     return (
-      <button
+      <Button
+        variant="ghost"
         className={cn(
-          'movelist-move -ml-2 justify-self-start rounded-md px-2 py-0.5 text-left transition-colors hover:bg-muted',
-          mark === 'blunder' && 'mark-blunder font-bold text-blunder',
-          mark === 'mistake' && 'mark-mistake font-bold text-mistake',
-          mark === 'inaccuracy' && 'mark-inaccuracy text-inaccuracy',
-          isCurrent && 'is-current bg-primary text-primary-foreground hover:bg-primary',
-          isCurrent && mark === 'blunder' && 'bg-blunder text-background hover:bg-blunder',
-          isCurrent && mark === 'mistake' && 'bg-mistake text-background hover:bg-mistake',
-          isCurrent && mark === 'inaccuracy' && 'bg-inaccuracy text-background hover:bg-inaccuracy',
+          'movelist-move -ml-2 h-auto justify-self-start rounded-md px-2 py-0.5 text-left text-[length:inherit] font-normal',
+          mark === 'blunder' && 'mark-blunder font-bold text-blunder hover:text-blunder',
+          mark === 'mistake' && 'mark-mistake font-bold text-mistake hover:text-mistake',
+          mark === 'inaccuracy' && 'mark-inaccuracy text-inaccuracy hover:text-inaccuracy',
+          isCurrent && 'is-current bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground dark:hover:bg-primary',
+          isCurrent && mark === 'blunder' && 'bg-blunder text-background hover:bg-blunder hover:text-background dark:hover:bg-blunder',
+          isCurrent && mark === 'mistake' && 'bg-mistake text-background hover:bg-mistake hover:text-background dark:hover:bg-mistake',
+          isCurrent && mark === 'inaccuracy' && 'bg-inaccuracy text-background hover:bg-inaccuracy hover:text-background dark:hover:bg-inaccuracy',
         )}
         ref={isCurrent ? active : undefined}
         aria-current={isCurrent ? 'step' : undefined}
@@ -66,7 +68,7 @@ export function MoveList({ moves, currentPly, onSelect, marks }: Props) {
             {markText[mark].sym}
           </span>
         )}
-      </button>
+      </Button>
     );
   };
 

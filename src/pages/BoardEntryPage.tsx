@@ -21,11 +21,23 @@ import { href } from '../app/router';
 import { fieldLabel } from '@/components/Section';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Toggle } from '@/components/ui/toggle';
 import { Textarea } from '@/components/ui/textarea';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { cn } from '@/lib/utils';
 
 const label = fieldLabel;
+
+/** Antipp-Knopf (shadcn Toggle): gewählt dezent hinterlegt, nicht in Messing */
+const chip =
+  'h-auto min-h-11 rounded-lg px-3 py-2 text-[15px] font-semibold text-muted-foreground hover:bg-muted/60 sm:min-w-28 aria-pressed:border-foreground/50 aria-pressed:bg-muted aria-pressed:text-foreground';
+/** Farbe für den gewählten Zustand (z. B. Sieg grün) – als aria-pressed-Klassen, damit sie die Grundfarbe ersetzen */
+const pressedOnly = (classes: string) =>
+  classes
+    .split(' ')
+    .filter(Boolean)
+    .map((c) => `aria-pressed:${c}`)
+    .join(' ');
 
 /** Große Antipp-Knöpfe statt Tippen (Einfach- oder Mehrfachauswahl) */
 function Chips<T extends string>({
@@ -48,18 +60,15 @@ function Chips<T extends string>({
       {options.map(([v, text]) => {
         const on = selected.includes(v);
         return (
-          <button
+          <Toggle
             key={v}
-            type="button"
-            aria-pressed={on}
-            onClick={() => onToggle(v)}
-            className={cn(
-              'min-h-11 rounded-lg border border-input px-3 py-2 text-[15px] font-semibold transition-colors outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50 sm:min-w-28',
-              on ? cn('border-foreground/50 bg-muted text-foreground', tone?.(v)) : 'text-muted-foreground hover:bg-muted/60',
-            )}
+            variant="outline"
+            pressed={on}
+            onPressedChange={() => onToggle(v)}
+            className={cn(chip, on && pressedOnly(tone?.(v) ?? ''))}
           >
             {text}
-          </button>
+          </Toggle>
         );
       })}
     </div>
@@ -231,26 +240,17 @@ function EntryForm({ existing }: { existing?: GameRecord }) {
         <Field title="Datum">
           <div className="grid grid-cols-3 gap-2">
             {days.map(([d, text]) => (
-              <button
-                key={d}
-                type="button"
-                aria-pressed={f.day === d}
-                onClick={() => set({ day: d })}
-                className={cn(
-                  'min-h-11 rounded-lg border border-input px-3 text-[15px] font-semibold',
-                  f.day === d ? 'border-foreground/50 bg-muted text-foreground' : 'text-muted-foreground hover:bg-muted/60',
-                )}
-              >
+              <Toggle key={d} variant="outline" pressed={f.day === d} onPressedChange={() => set({ day: d })} className={cn(chip, 'sm:min-w-0')}>
                 {text}
-              </button>
+              </Toggle>
             ))}
-            <input
+            <Input
               type="date"
               aria-label="Anderes Datum"
               max={todayKey()}
               value={f.day}
               onChange={(e) => e.target.value && set({ day: e.target.value })}
-              className={cn('min-h-11 w-full min-w-0 rounded-lg border border-input bg-transparent px-2 text-[15px]', otherDay ? 'border-foreground/50 bg-muted' : 'text-muted-foreground')}
+              className={cn('h-11 min-w-0 px-2 text-[15px]', otherDay ? 'border-foreground/50 bg-muted dark:bg-muted' : 'text-muted-foreground')}
             />
           </div>
         </Field>

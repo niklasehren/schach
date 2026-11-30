@@ -8,6 +8,7 @@ import { ChartContainer, ChartTooltip, type ChartConfig } from '@/components/ui/
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { Choice } from '@/components/Section';
 
 const tcLabels: Record<string, string> = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid', daily: 'Täglich' };
 const chartConfig = { rating: { label: 'Wertung', color: 'var(--chart-1)' } } satisfies ChartConfig;
@@ -113,22 +114,7 @@ export function RatingTrend({ games, className }: { games: GameRecord[]; classNa
           </span>
         </div>
         {classes.length > 1 && (
-          <div className="flex flex-wrap gap-1" role="group" aria-label="Zeitklasse">
-            {classes.map((c) => (
-              <button
-                key={c}
-                type="button"
-                aria-pressed={c === tc}
-                onClick={() => setPick(c)}
-                className={cn(
-                  'rounded-md px-2.5 py-1 text-[15px] text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                  c === tc && 'bg-muted font-semibold text-foreground',
-                )}
-              >
-                {tcLabels[c]}
-              </button>
-            ))}
-          </div>
+          <Choice label="Zeitklasse" value={tc} onChange={setPick} itemClassName="min-h-8 px-2.5 py-1" options={classes.map((c) => ({ value: c, label: tcLabels[c] }))} />
         )}
       </div>
       <div ref={ref}>
@@ -181,19 +167,14 @@ export function RatingTrend({ games, className }: { games: GameRecord[]; classNa
           Ein Punkt pro {unit === 'game' ? 'Partie' : unit === 'day' ? 'Tag' : 'Woche'}, {points.length} {name}-{points.length === 1 ? 'Partie' : 'Partien'}
         </span>
         {ranges.length > 1 && (
-          <span className="flex gap-1" role="group" aria-label="Zeitraum">
-            {ranges.map((r) => (
-              <button
-                key={r.key}
-                type="button"
-                aria-pressed={r.key === active.key}
-                onClick={() => setRange(r.key)}
-                className={cn('rounded-md px-2 py-0.5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none', r.key === active.key && 'bg-muted font-semibold text-foreground')}
-              >
-                {r.label}
-              </button>
-            ))}
-          </span>
+          <Choice<RangeKey>
+            label="Zeitraum"
+            value={active.key}
+            onChange={setRange}
+            className="flex-nowrap"
+            itemClassName="min-h-0 px-2 py-0.5 text-[length:inherit]"
+            options={ranges.map((r) => ({ value: r.key, label: r.label }))}
+          />
         )}
       </div>
     </div>
