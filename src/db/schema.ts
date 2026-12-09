@@ -90,6 +90,8 @@ export type GameRecord = {
 };
 
 export type MoveClass = 'inaccuracy' | 'mistake' | 'blunder';
+/** Kategorie jedes Zugs wie bei Chess.com (Regeln in src/analysis/labels.ts) */
+export type MoveLabel = 'brilliant' | 'great' | 'best' | 'excellent' | 'good' | 'book' | 'inaccuracy' | 'mistake' | 'blunder' | 'miss';
 export type Phase = 'opening' | 'middlegame' | 'endgame';
 
 /** Bewertung einer Stellung aus Sicht von Weiß (cp = Hundertstel-Bauern, mate = Matt in n, positiv = Weiß setzt matt) */
@@ -121,6 +123,8 @@ export type MoveAnalysis = {
   timeTrouble: boolean | null;
   /** Fehlerart (nur meine Fehler und Patzer), aus den Erklärungsregeln */
   errorType?: string;
+  /** Kategorie („Brillant“ … „Verpasste Chance“), beide Seiten */
+  label?: MoveLabel;
 };
 
 export type SideSummary = {
@@ -162,6 +166,12 @@ export type AnalysisRecord = {
   ms: number;
   /** Version der gespeicherten Fehlerarten (zum Nachtragen) */
   errorTypesVersion?: number;
+  /** Genauigkeit beider Spieler (0–100, Lichess-Formel) */
+  accuracy?: { white: number | null; black: number | null };
+  /** Eröffnung aus dem Eröffnungsbuch; null = schon der erste Zug nicht im Buch */
+  opening?: { name: string; eco: string; bookPlies: number } | null;
+  /** Version der Zug-Kategorien (zum Nachtragen) */
+  labelsVersion?: number;
 };
 
 /** Puzzle aus einem eigenen Fehler (Block 7) */

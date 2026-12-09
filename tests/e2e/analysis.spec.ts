@@ -44,6 +44,43 @@ test('Schäfermatt wird analysiert: Markierungen, Zusammenfassung, Zum ersten Fe
   await page.getByTestId('tab-zuege').click();
   await expect(current(page)).toHaveAttribute('data-mark', /mistake|blunder/);
   await shot(page, 'analyse-schaefermatt');
+
+  // Bericht: Genauigkeit beider Spieler, Kategorien mit Anzahl, Eröffnung aus dem Buch
+  await page.getByTestId('tab-bericht').click();
+  const report = page.getByTestId('game-report');
+  await expect(report).toBeVisible();
+  await expect(page.getByTestId('accuracy-white')).toHaveText(/^\d{1,3},\d$/);
+  await expect(page.getByTestId('accuracy-black')).toHaveText(/^\d{1,3},\d$/);
+  // Sf6 ist der Patzer von Ben (Schwarz); die ersten Züge stehen im Buch
+  await expect(page.getByTestId('report-blunder').locator('td').nth(1)).toHaveText('1');
+  expect(Number(await page.getByTestId('report-book').locator('td').first().innerText())).toBeGreaterThan(0);
+  await expect(page.getByTestId('report-opening')).toContainText('Eröffnung: ');
+  await expect(page.getByTestId('report-opening')).not.toContainText('nicht im Eröffnungsbuch');
+  await shot(page, 'analyse-bericht');
+});
+
+test('Partie gegen den Computer wird analysiert und bekommt einen Bericht', async ({ page }) => {
+  test.setTimeout(90000);
+  await fastAnalysis(page, 8);
+  await page.goto('/#/spielen');
+  await page.getByRole('button', { name: 'Gegen Computer', exact: true }).click();
+  await page.getByRole('button', { name: 'Weiß', exact: true }).click();
+  await page.getByRole('button', { name: 'Partie starten' }).click();
+  await move(page, 'e2', 'e4');
+  await expect(page.locator('.movelist-move')).toHaveCount(2, { timeout: 15000 });
+  await move(page, 'g1', 'f3');
+  await expect(page.locator('.movelist-move')).toHaveCount(4, { timeout: 15000 });
+  await page.getByRole('button', { name: 'Aufgeben' }).click();
+  await page.getByRole('button', { name: 'Ja, aufgeben' }).click();
+  await expect(page.getByTestId('result')).toContainText('Stockfish gewinnt');
+
+  await page.getByRole('link', { name: 'Partien', exact: true }).click();
+  await expect(count(page)).toHaveText('Alle Partien analysiert', { timeout: 45000 });
+  await page.getByTestId('game-row').click();
+  await page.getByTestId('tab-bericht').click();
+  await expect(page.getByTestId('game-report')).toBeVisible();
+  await expect(page.getByTestId('accuracy-white')).toHaveText(/^\d{1,3},\d$/);
+  await expect(page.getByTestId('game-report').locator('thead')).toContainText('Du');
 });
 
 test('Chess.com-Partien: Fortschritt bleibt nach Neuladen, Pause bleibt Pause, Weiter rechnet zu Ende', async ({ page }) => {

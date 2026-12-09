@@ -4,6 +4,7 @@ import { db, type AnalysisRecord, type GameRecord } from '../db/schema';
 import { getSetting, setSetting } from '../db/games';
 import { analyseGame, DEFAULT_LIMIT } from './analyze';
 import { syncPuzzlesForGame } from '../training/store';
+import { withLabels } from './labels';
 import { withErrorTypes } from './errorTypes';
 import { hasMoves } from '../db/boardGames';
 
@@ -289,7 +290,7 @@ export class AnalysisQueue {
           await this.saveIfUnchanged(game, partial);
         },
       });
-      if (record && (await this.saveIfUnchanged(game, withErrorTypes(game, record)))) {
+      if (record && (await this.saveIfUnchanged(game, await withLabels(game, withErrorTypes(game, record))))) {
         // Aus den Fehlern dieser Partie gleich Puzzles machen
         await syncPuzzlesForGame(game.id).catch((e) => console.warn('Puzzles nicht erzeugt', e));
       }

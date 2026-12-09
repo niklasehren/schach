@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { analysisQueue } from '../analysis/queue';
 import { backfillErrorTypes } from '../analysis/errorTypes';
+import { backfillLabels } from '../analysis/labels';
 import { maybeAutoImport } from '../chesscom/autoImport';
 import { ChartNoAxesColumn, ChessKnight, Download, House, List, Settings, Target, type LucideIcon } from 'lucide-react';
 import { buttonVariants } from '@/components/ui/button';
@@ -41,7 +42,7 @@ export function App() {
   // Hintergrund-Analyse starten (läuft, solange die App offen ist); Fehlerarten für ältere Analysen nachtragen
   useEffect(() => {
     void analysisQueue.start();
-    const t = window.setTimeout(() => void backfillErrorTypes(), 1500);
+    const t = window.setTimeout(() => void backfillErrorTypes().then(() => backfillLabels()), 1500);
     return () => window.clearTimeout(t);
   }, []);
 

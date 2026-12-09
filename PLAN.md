@@ -349,6 +349,14 @@ Tests: `tests/unit/stats.test.ts` (entscheidender Fehler, Phasen, Zeitnot-Quote,
 
 ---
 
+## 4e. Partiebericht (Block C, Stand 9.12.2026)
+
+Jede analysierte Partie (Chess.com, gegen den Computer, gegen Freunde, Brett) bekommt im Reiter **„Bericht“**:
+- **Genauigkeit beider Spieler** – Lichess-Formel (offen): Gewinnchance je Stellung aus der Bewertung, je Zug 103,17·e^(−0,0435·Verlust) − 2,17 (max. 100), Partie = Mittel aus nach Spannung gewichtetem und harmonischem Mittel (`src/stats/accuracy.ts`).
+- **Zugkategorien mit Anzahl für beide Spieler** (`src/analysis/labels.ts`, eigene Regeln – Chess.com legt seine nicht offen; Verlust = Prozentpunkte Gewinnchance, Tiefe 16): Buch (Stellung in der Eröffnungsliste, ab dem 1. Zug ununterbrochen) · Bester Zug (Engine-Zug) · Ausgezeichnet (≤ 2) · Gut (< 5) · Ungenauigkeit / Fehler / Patzer (≥ 5 / 10 / 15, wie bisher) · Brillant (bester oder fast bester Zug mit Opfer ≥ 2 Bauerneinheiten laut Engine-Variante, danach ≥ 45 %, vorher < 80 %) · Verpasste Chance (Gegner hat gerade Fehler/Patzer gemacht, mein Fehler gibt nur dieses Geschenk zurück) · Sehr gut folgt in Block D.
+- **Eröffnung mit vollem Namen** aus der freien Liste lichess-org/chess-openings (CC0), Familie auf Deutsch, erkennt Zugumstellungen; auch im Kopf der Partie. Daten: `src/data/openingBook.json` (erzeugt mit `node scripts/opening-book.mjs`, ≈ 93 kB gepackt, nur bei Bedarf geladen).
+- Neue Analysen bekommen den Bericht sofort; ältere werden nach dem Start im Hintergrund nachgetragen (`labelsVersion`). Klassen für Statistik und Puzzles bleiben unverändert.
+
 ## 5. Datenmodell (IndexedDB)
 
 Von Anfang an so angelegt, dass es später zu Supabase passt (eindeutige IDs, Zeitstempel, Feld für Benutzer).

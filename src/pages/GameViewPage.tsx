@@ -12,6 +12,7 @@ import type { Color, Key } from '@lichess-org/chessground/types';
 import type { DrawShape } from '@lichess-org/chessground/draw';
 import { Board } from '../components/Board';
 import { MoveList } from '../components/MoveList';
+import { GameReport } from '../components/GameReport';
 import { NavControls } from '../components/NavControls';
 import { PlayerBar } from '../components/PlayerBar';
 import { materialInfo } from '../chess/material';
@@ -313,9 +314,9 @@ function GameView({ game, initialPly }: { game: GameRecord; initialPly: number }
                   {game.board.note && <> – „{game.board.note}“</>}
                 </span>
               )}
-              {(game.opening || game.eco) && (
-                <span className="truncate text-[15px] text-muted-foreground max-md:whitespace-nowrap md:whitespace-normal">
-                  {[game.eco, game.opening].filter(Boolean).join(', ')}
+              {(done?.opening || game.opening || game.eco) && (
+                <span className="truncate text-[15px] text-muted-foreground max-md:whitespace-nowrap md:whitespace-normal" data-testid="game-opening">
+                  {done?.opening ? `${done.opening.eco}, ${done.opening.name}` : [game.eco, game.opening].filter(Boolean).join(', ')}
                 </span>
               )}
             </div>
@@ -350,6 +351,9 @@ function GameView({ game, initialPly }: { game: GameRecord; initialPly: number }
             <TabsTrigger value="fehler" className="flex-none px-3 text-[15px]" data-testid="tab-fehler">
               Fehler
               {errorCount > 0 && <span className="font-normal text-muted-foreground tabular-nums">{errorCount}</span>}
+            </TabsTrigger>
+            <TabsTrigger value="bericht" className="flex-none px-3 text-[15px]" data-testid="tab-bericht">
+              Bericht
             </TabsTrigger>
             <TabsTrigger value="zuege" className="flex-none px-3 text-[15px]" data-testid="tab-zuege">
               Züge
@@ -401,6 +405,9 @@ function GameView({ game, initialPly }: { game: GameRecord; initialPly: number }
               </Button>
             )}
           </TabsContent>
+          <TabsContent value="bericht" className="flex min-h-0 animate-in flex-col gap-4 overflow-y-auto py-4 pr-1 text-base fade-in-0">
+            {done ? <GameReport game={game} analysis={done} /> : <AnalysisBox game={game} analysis={analysis} />}
+          </TabsContent>
           <TabsContent value="zuege" className="flex min-h-0 flex-col overflow-y-auto">
             <MoveList moves={parsed.moves.map((m) => m.san)} currentPly={ply} onSelect={goTo} marks={marks} />
           </TabsContent>
@@ -425,7 +432,7 @@ function GameView({ game, initialPly }: { game: GameRecord; initialPly: number }
   );
 }
 
-type Tab = 'fehler' | 'zuege' | 'verlauf';
+type Tab = 'fehler' | 'bericht' | 'zuege' | 'verlauf';
 
 /** Liste meiner Fehler und Patzer zum Anspringen */
 function ErrorList({ moves, labels, current, onPick }: { moves: MoveAnalysis[]; labels: string[]; current: number; onPick: (m: MoveAnalysis) => void }) {
