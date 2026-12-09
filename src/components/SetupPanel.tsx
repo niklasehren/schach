@@ -2,7 +2,7 @@ import type { Color } from '@lichess-org/chessground/types';
 import type { GameSetup } from '../chess/session';
 import { useEffect } from 'react';
 import { eloLevels, nearestElo, recommendedElo, strengthHint, strengthLabel } from '../engine/strength';
-import { db } from '../db/schema';
+import { myChessComRating } from '../chesscom/account';
 import { useLive } from '../db/useLive';
 import { ColorSwatch } from './PlayerBar';
 import { Button } from '@/components/ui/button';
@@ -22,13 +22,6 @@ const colorChoices: { value: Color | 'random'; label: string }[] = [
   { value: 'random', label: 'Zufall' },
   { value: 'black', label: 'Schwarz' },
 ];
-
-/** Meine aktuelle Chess.com-Wertung: letzte Rapid-Partie, sonst letzte Chess.com-Partie überhaupt; null ohne Chess.com-Partien */
-export async function myChessComRating(): Promise<number | null> {
-  const games = await db.games.orderBy('date').reverse().filter((g) => g.source === 'chesscom' && !!g.myColor && g[g.myColor].rating !== undefined).toArray();
-  const pick = games.find((g) => g.timeClass === 'rapid') ?? games[0];
-  return pick ? pick[pick.myColor!].rating! : null;
-}
 
 /** Auswahl vor der Partie: Gegner, Farbe, Stärke bzw. Namen */
 export function SetupPanel({ setup, onChange, onStart }: Props) {

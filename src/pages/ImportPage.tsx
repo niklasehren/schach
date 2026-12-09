@@ -3,6 +3,7 @@ import { importChessCom, ImportError, type ImportSummary, type Progress, type Ra
 import { BackupError, downloadFile, exportBackup, restoreBackup } from '../db/backup';
 import { getSetting, setSetting } from '../db/games';
 import { AUTO_KEY } from '../chesscom/autoImport';
+import { USERNAME_KEY } from '../chesscom/account';
 import { useLive } from '../db/useLive';
 import { href } from '../app/router';
 import { CircleAlert, CircleCheck } from 'lucide-react';
@@ -14,7 +15,6 @@ import { Switch } from '@/components/ui/switch';
 import { Progress as ProgressBar } from '@/components/ui/progress';
 
 
-const USERNAME_KEY = 'chesscomUsername';
 
 type State =
   | { kind: 'idle' }

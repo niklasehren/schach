@@ -2,6 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Area, AreaChart, XAxis, YAxis } from 'recharts';
 import { Info } from 'lucide-react';
 import { type GameRecord } from '../../db/schema';
+import { getSetting } from '../../db/games';
+import { useLive } from '../../db/useLive';
+import { ratingGames, USERNAME_KEY } from '../../chesscom/account';
 import { formatDate } from '../../chess/format';
 import { chartRows, evenTicks, type ChartRow as Row } from '../../stats/rating';
 import { ChartContainer, ChartTooltip, type ChartConfig } from '@/components/ui/chart';
@@ -24,18 +27,19 @@ type RangeKey = (typeof RANGES)[number]['key'];
 
 type Point = { date: number; rating: number };
 
-export function useRatingSeries(games: GameRecord[]) {
+/** Wertungsverlauf je Zeitklasse – nur das aktuelle Chess.com-Konto (Einstellungen), ohne gespeichertes Konto alle */
+export function useRatingSeries(games: GameRecord[], account: string | null) {
   return useMemo(() => {
     const out: Record<string, Point[]> = {};
-    for (const g of games) {
-      if (g.source !== 'chesscom' || !g.myColor || !g.timeClass) continue;
+    for (const g of ratingGames(games, account)) {
+      if (!g.myColor || !g.timeClass) continue;
       const r = g[g.myColor].rating;
       if (r === undefined) continue;
       (out[g.timeClass] ??= []).push({ date: g.date, rating: r });
     }
     for (const k of Object.keys(out)) out[k].sort((a, b) => a.date - b.date);
     return out;
-  }, [games]);
+  }, [games, account]);
 }
 
 /** Breite des Elements beobachten (für die Anzahl der Datumsmarken) */
@@ -56,7 +60,8 @@ const short = (ms: number) => formatDate(ms).slice(0, 6);
 
 /** Chess.com-Wertung: große Zahl, Veränderung, Verlauf ohne leere Flächen */
 export function RatingTrend({ games, className }: { games: GameRecord[]; className?: string }) {
-  const series = useRatingSeries(games);
+  const account = useLive(() => getSetting<string>(USERNAME_KEY).then((n) => n?.trim() || null), []);
+  const series = useRatingSeries(games, account ?? null);
   const classes = Object.keys(series).sort((a, b) => series[b].length - series[a].length);
   const [pick, setPick] = useState<string | null>(null);
   const [range, setRange] = useState<RangeKey>('all');

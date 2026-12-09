@@ -1,9 +1,9 @@
 import { getSetting, setSetting } from '../db/games';
 import { importChessCom, type Fetcher } from './importer';
+import { USERNAME_KEY } from './account';
 
 export const AUTO_KEY = 'chesscomAutoImport';
 const LAST_KEY = 'chesscomAutoImportLast';
-const USERNAME_KEY = 'chesscomUsername';
 /** Höchstens alle 10 Minuten */
 export const AUTO_INTERVAL_MS = 10 * 60 * 1000;
 
