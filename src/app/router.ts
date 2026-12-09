@@ -11,13 +11,14 @@ export type Route =
   /** Brettpartie eintragen (ohne id) oder bearbeiten */
   | { page: 'brett'; id?: string }
   | { page: 'statistik' }
-  | { page: 'training'; mode?: TrainingMode; theme?: string; filter?: PuzzleFilter };
+  /** start: bei mode „fehler“ zuerst dieses Puzzle (z. B. vom Startbrett) */
+  | { page: 'training'; mode?: TrainingMode; theme?: string; filter?: PuzzleFilter; start?: string };
 
 /** Auswahl „Meine Fehler“ (Statistik → Training): Spielphase, Eröffnungsfamilie, Farbe, Zeitnot */
 export type PuzzleFilter = { phase?: Phase; opening?: string; color?: Side; zeitnot?: boolean };
 
-/** fehler = Tagesziel aus meinen Fehlern, mehr = „Weiter üben“ ohne Limit, auswahl = meine Fehler mit Filter, allgemein = Lichess-Puzzles (Thema oder „schwaechen“) */
-export type TrainingMode = 'fehler' | 'mehr' | 'auswahl' | 'allgemein';
+/** fehler = meine Fehler ohne Tageslimit, auswahl = meine Fehler mit Filter, allgemein = Lichess-Puzzles (Thema oder „schwaechen“) */
+export type TrainingMode = 'fehler' | 'auswahl' | 'allgemein';
 
 const PHASES: Phase[] = ['opening', 'middlegame', 'endgame'];
 
@@ -50,8 +51,10 @@ export function parseRoute(hash: string): Route {
   const parts = path.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
   if (parts[0] === 'partien' && parts[1]) return { page: 'partie', id: parts[1], ply: parts[2] !== undefined && /^\d+$/.test(parts[2]) ? Number(parts[2]) : undefined };
   if (parts[0] === 'training') {
-    const mode = parts[1] === 'fehler' || parts[1] === 'mehr' || parts[1] === 'auswahl' || parts[1] === 'allgemein' ? parts[1] : undefined;
+    // „mehr“ (früher „Weiter üben“ nach dem Tageslimit) führt zu denselben Puzzles wie „fehler“
+    const mode = parts[1] === 'mehr' ? 'fehler' : parts[1] === 'fehler' || parts[1] === 'auswahl' || parts[1] === 'allgemein' ? parts[1] : undefined;
     if (mode === 'auswahl') return { page: 'training', mode, filter: parseFilter(query) };
+    if (mode === 'fehler' && parts[1] === 'fehler' && parts[2]) return { page: 'training', mode, start: parts[2] };
     return mode === 'allgemein' ? { page: 'training', mode, theme: parts[2] ?? 'schwaechen' } : mode ? { page: 'training', mode } : { page: 'training' };
   }
   if (parts[0] === 'brett') return parts[1] ? { page: 'brett', id: parts[1] } : { page: 'brett' };
@@ -67,6 +70,7 @@ export function href(route: Route): string {
   if (route.page === 'partie') return `#/partien/${encodeURIComponent(route.id)}${route.ply !== undefined ? `/${route.ply}` : ''}`;
   if (route.page === 'brett') return route.id ? `#/brett/${encodeURIComponent(route.id)}` : '#/brett';
   if (route.page === 'training' && route.mode === 'auswahl') return `#/training/auswahl${filterQuery(route.filter ?? {})}`;
+  if (route.page === 'training' && route.mode === 'fehler' && route.start) return `#/training/fehler/${encodeURIComponent(route.start)}`;
   if (route.page === 'training' && route.mode) return `#/training/${route.mode}${route.mode === 'allgemein' && route.theme ? `/${route.theme}` : ''}`;
   return `#/${route.page}`;
 }

@@ -65,11 +65,13 @@ function Welcome() {
 function Today({ d }: { d: OverviewData }) {
   const p = d.preview;
   const general = href({ page: 'training', mode: 'allgemein', theme: 'schwaechen' });
-  // Nichts fällig: Das Brett zeigt eine Stellung aus dem Allgemeinen Training, also startet der Hauptknopf dieses
+  // Nichts offen: Das Brett zeigt eine Stellung aus dem Allgemeinen Training, also startet der Hauptknopf dieses
   const startHref = d.due ? href({ page: 'training', mode: 'fehler' }) : general;
+  // Das Brett startet genau die gezeigte Stellung
+  const boardHref = p?.puzzleId ? href({ page: 'training', mode: 'fehler', start: p.puzzleId }) : startHref;
   return (
     <section className="grid gap-6 rounded-2xl bg-hero p-4 text-hero-foreground sm:p-6 md:grid-cols-[minmax(0,340px)_1fr] md:gap-10 md:p-8" aria-labelledby="today-title">
-      <a href={startHref} className="block rounded-lg focus-visible:ring-3 focus-visible:ring-brass focus-visible:outline-none" aria-label="Diese Stellung lösen" data-testid="overview-board">
+      <a href={boardHref} className="block rounded-lg focus-visible:ring-3 focus-visible:ring-brass focus-visible:outline-none" aria-label="Diese Stellung lösen" data-testid="overview-board">
         {p ? (
           <MiniBoard fen={p.fen} orientation={p.orientation} lastMove={p.lastMove} coordinates className="w-full cursor-pointer rounded-lg shadow-[0_18px_40px_rgba(0,0,0,0.35)]" />
         ) : (
@@ -81,11 +83,11 @@ function Today({ d }: { d: OverviewData }) {
           <h1 id="today-title" className="font-heading text-[56px] leading-[0.95] font-normal md:text-[76px]">
             <span data-testid="overview-due">{d.due}</span> {d.due === 1 ? 'Puzzle' : 'Puzzles'}
             <br />
-            für heute
+            offen
           </h1>
         ) : (
           <h1 id="today-title" className="font-heading text-[52px] leading-[0.95] font-normal md:text-[68px]" data-testid="overview-goal">
-            {d.puzzles.length ? 'Tagesziel geschafft' : 'Noch keine Puzzles'}
+            {d.puzzles.length ? 'Alles geübt' : 'Noch keine Puzzles'}
           </h1>
         )}
         <p className="max-w-md text-[17px] leading-relaxed text-hero-muted" data-testid="overview-practiced">
@@ -105,20 +107,14 @@ function Today({ d }: { d: OverviewData }) {
           <a className={cn(buttonVariants({ size: 'lg' }), brassButton)} href={startHref} data-testid="overview-start">
             {d.due ? 'Training starten' : 'Allgemeines Training'}
           </a>
-          {d.due ? (
+          {d.due > 0 && (
             <a className={heroLink} href={general} data-testid="overview-start-general">
               Allgemeines Training
             </a>
-          ) : (
-            d.practice > 0 && (
-              <a className={heroLink} href={href({ page: 'training', mode: 'mehr' })} data-testid="overview-start-more">
-                Weiter mit meinen Fehlern ({d.practice})
-              </a>
-            )
           )}
         </div>
         <p className="text-[15px] text-hero-muted">
-          {p?.game ? <>Erstes Puzzle aus deiner Partie gegen {opponentOf(p.game)} vom {formatDate(p.game.date)}. </> : null}
+          {p?.game ? <>Puzzle aus deiner Partie gegen {opponentOf(p.game)} vom {formatDate(p.game.date)}. </> : null}
           Puzzle-Rating{' '}
           <span className="text-hero-foreground tabular-nums" data-testid="overview-puzzle-rating">
             {d.puzzleRating ?? '…'}

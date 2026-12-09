@@ -35,8 +35,8 @@ export function matchesFilter(t: PuzzleTags | undefined, f: PuzzleFilter): boole
 export const isEmptyFilter = (f: PuzzleFilter) => !f.phase && !f.opening && !f.color && !f.zeitnot;
 
 /**
- * Reihenfolge für das gefilterte Üben: fällige Wiederholungen, dann neue (wie „Weiter üben“), dann die übrigen
- * schon geübten (niedrigster Kasten zuerst) – so gibt es auch nach dem Tagesziel immer etwas zu üben.
+ * Reihenfolge für das gefilterte Üben: fällige Wiederholungen, dann neue (neueste Partien zuerst), dann die übrigen
+ * schon geübten (niedrigster Kasten zuerst) – so gibt es immer etwas zu üben.
  */
 export function filteredQueue(puzzles: PuzzleRecord[], tags: Map<string, PuzzleTags>, f: PuzzleFilter, now: number): PuzzleRecord[] {
   const list = puzzles.filter((p) => matchesFilter(tags.get(p.id), f));

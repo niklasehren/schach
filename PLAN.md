@@ -89,7 +89,7 @@ Nach der Partie läuft Stockfish im Hintergrund über jede Stellung (Ziel: Tiefe
 - **Phase:** Endspiel = keine Damen und je Seite ≤ 2 Leichtfiguren/Türme, oder insgesamt ≤ 4 Figuren (ohne Könige/Bauern). Eröffnung = bis Zug 12, solange höchstens 2 Figuren vom Brett sind. Sonst Mittelspiel.
 - **Zeitnot:** Restzeit **vor** dem Zug < 10 % der Grundzeit aus dem TimeControl-Header. Daily/Fernschach und App-Partien (noch ohne Uhr) → „nicht bestimmbar“. Zeitklasse wird mitgespeichert.
 - Gespeichert pro Partie: Bewertung jeder Stellung (für die Kurve in Block 6), meine Züge und die des Gegners getrennt nach Farbe, Zusammenfassung je Seite, Rechenzeit. Zwischenstand alle 4 Stellungen → nach Neuladen geht es weiter.
-- Warteschlange: eine Partie gleichzeitig, neueste zuerst, neue Partien automatisch, Pause/Weiter (bleibt nach Neuladen), pausiert automatisch während einer Partie gegen den Computer. Läuft nur bei geöffneter App.
+- Warteschlange: eine Partie gleichzeitig, angefangene zuerst fertig, danach **abwechselnd die neueste Partie und die am längsten wartende** (seit 9.12.2026: vorher nur neueste zuerst – bei laufend neuen Partien und kurz geöffneter App blieben ältere liegen), neue Partien automatisch, Pause/Weiter (bleibt nach Neuladen), pausiert automatisch während einer Partie gegen den Computer. Läuft nur bei geöffneter App. Zwischenstand und Ergebnis werden nur gespeichert, wenn die Partie noch unverändert existiert (sonst blieben verwaiste Teil-Analysen liegen).
 - Gegen Freund: beide Seiten werden markiert, da keine eigene Farbe bekannt ist.
 
 ### Umsetzung Block 6 (Stand 12.11.2026)
@@ -124,7 +124,8 @@ Ansicht: Brett + Zugliste zum Durchklicken (auch per Pfeiltasten / Wischen), Bew
 - **Taktik über mehrere Züge:** Ist der beste Zug forcierend (Schach, Schlagen) oder führt er zu Matt, geht die Lösung weiter, solange meine Züge forcierend sind (höchstens 3 eigene Züge, bei Matt bis zum Matt); der Computer antwortet jeweils mit dem Zug der Engine-Variante. Ruhige beste Züge: nur ein Zug.
 - Kein Hinweis-Knopf. Nach einem Fehlversuch darf ich noch einmal; danach kommt die Lösung. Am Ende: dieselbe Erklärung, Pfeile und „Beste Fortsetzung“ wie in der Analyse, Link zur Originalpartie.
 - **Leitner:** neu = Kasten 0; richtig beim ersten Versuch → nächster Kasten (1/3/7/14/30 Tage), sonst Kasten 1 (morgen). Jeder Versuch steht in `attempts` (Zug, richtig/falsch, Versuch 1/2, Dauer).
-- **Heute fällig (Tagesziel):** alle fälligen Wiederholungen + **10 neue** (Patzer vor Fehlern, neuere Partien zuerst). Danach **„Weiter üben“**: alle übrigen neuen Puzzles ohne Limit, gleiche Reihenfolge (`practiceQueue`). Wiederholungen bleiben nach Leitner geplant und werden nicht vorgezogen.
+- **Reihenfolge, ohne Tageslimit (seit 9.12.2026):** zuerst alle fälligen Wiederholungen (nur schon geübte Puzzles, älteste zuerst), dann **alle** neuen Puzzles – neueste Partie zuerst, innerhalb einer Partie in Zugreihenfolge (`trainingQueue`, `practiceQueue`). Vorher: 10 neue pro Tag, Patzer vor Fehlern; das Startbrett zeigte die älteste fällige Wiederholung und blieb so wochenlang gleich.
+- **Startbrett** (Übersicht und Training): das neueste noch nie gesehene Puzzle, sonst die nächste Wiederholung; antippen startet genau diese Stellung (`#/training/fehler/<Puzzle-ID>`).
 - **Entscheidung „Gegen Freund“:** Beim Start fragt die App „Wer bist du?“ (Spieler 1 / Spieler 2 / Keiner). Markierungen und Puzzles nur für die eigenen Züge; bei „Keiner“ keine Puzzles.
 
 ### Ursprünglicher Plan

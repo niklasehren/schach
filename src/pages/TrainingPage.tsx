@@ -12,7 +12,7 @@ import { formatDate } from '../chess/format';
 import { analysisQueue } from '../analysis/queue';
 import { useQueueState } from '../analysis/useQueue';
 import { isAcceptable, winFor } from '../training/puzzles';
-import { dueText, INTERVALS, NEW_PER_DAY, practicedToday, practiceQueue, startOfDay, todaysQueue } from '../training/leitner';
+import { dueText, INTERVALS, practicedToday, startOfDay, startPuzzle, trainingQueue } from '../training/leitner';
 import { finishPuzzle, logAttempt, markSeen, syncAllPuzzles } from '../training/store';
 import { usePuzzleSolver } from '../training/usePuzzleSolver';
 import { href, type PuzzleFilter, type TrainingMode } from '../app/router';
@@ -23,13 +23,13 @@ import { cn } from '@/lib/utils';
 
 const exitToHub = () => (window.location.hash = href({ page: 'training' }));
 
-export function TrainingPage({ mode, theme, filter }: { mode?: TrainingMode; theme?: string; filter?: PuzzleFilter }) {
+export function TrainingPage({ mode, theme, filter, start }: { mode?: TrainingMode; theme?: string; filter?: PuzzleFilter; start?: string }) {
   // Puzzles aus allen schon analysierten Partien nachziehen
   useEffect(() => {
     void syncAllPuzzles();
   }, []);
   if (mode === 'allgemein') return <GeneralSession theme={theme === 'schwaechen' ? undefined : theme} />;
-  if (mode === 'fehler' || mode === 'mehr') return <MyErrorsSession key={mode} extra={mode === 'mehr'} />;
+  if (mode === 'fehler') return <MyErrorsSession start={start} />;
   if (mode === 'auswahl') return <FilteredSession filter={filter ?? {}} render={(p) => <MyPuzzleView key={p.puzzle.id} {...p} />} />;
   return <TrainingHub />;
 }
@@ -38,16 +38,16 @@ function TrainingHub() {
   const puzzles = useLive(() => db.puzzles.toArray(), []);
   const attemptsToday = useLive(() => db.attempts.where('date').aboveOrEqual(startOfDay(Date.now())).toArray(), []);
   const queueState = useQueueState();
-  const today = useMemo(() => (puzzles ? todaysQueue(puzzles, Date.now()) : null), [puzzles]);
+  const today = useMemo(() => (puzzles ? trainingQueue(puzzles, Date.now()) : null), [puzzles]);
   if (!puzzles || !today) return <p className="text-muted-foreground">Lädt …</p>;
 
   const count = today.due.length + today.fresh.length;
   const practiced = practicedToday(attemptsToday ?? [], Date.now());
   const boxes = INTERVALS.map((_, i) => puzzles.filter((p) => p.box === i + 1).length);
-  const fresh = puzzles.filter((p) => p.box === 0).length;
-  // Erste Stellung: heute fällig, sonst die nächste zum Weiterüben
-  const first = today.due[0] ?? today.fresh[0] ?? practiceQueue(puzzles)[0] ?? null;
-  const startHref = count > 0 ? href({ page: 'training', mode: 'fehler' }) : fresh > 0 ? href({ page: 'training', mode: 'mehr' }) : null;
+  const fresh = today.fresh.length;
+  // Startbrett: neuestes ungesehenes Puzzle (sonst nächste Wiederholung); antippen startet genau diese Stellung
+  const first = startPuzzle(puzzles, Date.now());
+  const startHref = first ? href({ page: 'training', mode: 'fehler', start: first.id }) : null;
   const brassButton = cn(buttonVariants({ size: 'lg' }), 'h-12 self-start bg-brass px-6 text-base font-bold text-brass-foreground no-underline hover:bg-brass/90');
 
   return (
@@ -65,31 +65,23 @@ function TrainingHub() {
           ))}
         <div className="flex flex-col justify-center gap-5">
           <h2 id="mine-title" className="font-heading text-[52px] leading-[0.95] font-normal md:text-[68px]" data-testid="due-count">
-            {count ? `${count} ${count === 1 ? 'Puzzle' : 'Puzzles'} für heute` : puzzles.length ? 'Tagesziel geschafft' : 'Noch keine Puzzles'}
+            {count ? `${count} ${count === 1 ? 'Puzzle' : 'Puzzles'} offen` : puzzles.length ? 'Alles geübt' : 'Noch keine Puzzles'}
           </h2>
           <p className="max-w-lg text-[17px] leading-relaxed text-hero-muted">
             {count
-              ? `Aus deinen eigenen Fehlern: ${today.fresh.length} ${today.fresh.length === 1 ? 'neues' : 'neue'}${today.due.length ? ` und ${today.due.length} zum Wiederholen` : ''}.`
-              : fresh
-                ? `Heute geübt: ${practiced} ${practiced === 1 ? 'Puzzle' : 'Puzzles'}. Noch ${fresh} neue aus deinen Fehlern – du kannst weiter üben.`
-                : puzzles.length
-                  ? `Heute geübt: ${practiced} ${practiced === 1 ? 'Puzzle' : 'Puzzles'}. Alle Puzzles aus deinen Fehlern sind geübt – weiter geht es mit dem Allgemeinen Training.`
-                  : 'Sie entstehen automatisch, sobald deine Partien analysiert sind. Bis dahin: Allgemeines Training.'}
+              ? `Aus deinen eigenen Fehlern: ${fresh} ${fresh === 1 ? 'neues' : 'neue'}${today.due.length ? ` und ${today.due.length} zum Wiederholen` : ''}.`
+              : puzzles.length
+                ? `Heute geübt: ${practiced} ${practiced === 1 ? 'Puzzle' : 'Puzzles'}. Alle Puzzles aus deinen Fehlern sind geübt – weiter geht es mit dem Allgemeinen Training.`
+                : 'Sie entstehen automatisch, sobald deine Partien analysiert sind. Bis dahin: Allgemeines Training.'}
           </p>
-          {count > 0 ? (
+          {count > 0 && (
             <a className={brassButton} href={href({ page: 'training', mode: 'fehler' })} data-testid="start-training">
               Training starten
             </a>
-          ) : (
-            fresh > 0 && (
-              <a className={brassButton} href={href({ page: 'training', mode: 'mehr' })} data-testid="practice-more">
-                Weiter üben
-              </a>
-            )
           )}
           <p className="max-w-lg text-[15px] leading-relaxed text-hero-muted">
-            Jedes Puzzle ist eine Stellung aus deinen Partien, in der du einen Fehler oder Patzer gemacht hast. Tagesziel: alle fälligen Wiederholungen und {NEW_PER_DAY} neue,
-            danach ohne Limit weiter. Richtig gelöste kommen nach 1, 3, 7, 14 und 30 Tagen wieder, falsch gelöste schon morgen.
+            Jedes Puzzle ist eine Stellung aus deinen Partien, in der du einen Fehler oder Patzer gemacht hast. Zuerst kommen fällige Wiederholungen, dann neue Puzzles –
+            aus deinen neuesten Partien zuerst, ohne Tageslimit. Richtig gelöste kommen nach 1, 3, 7, 14 und 30 Tagen wieder, falsch gelöste schon morgen.
           </p>
         </div>
       </section>
@@ -120,23 +112,24 @@ function TrainingHub() {
   );
 }
 
-/** Puzzles aus meinen Fehlern: Tagesziel (extra = false) oder „Weiter üben“ ohne Limit (extra = true) */
-function MyErrorsSession({ extra }: { extra: boolean }) {
+/** Puzzles aus meinen Fehlern ohne Tageslimit: fällige Wiederholungen, dann neue (neueste Partien zuerst); start = zuerst dieses Puzzle */
+function MyErrorsSession({ start }: { start?: string }) {
   const puzzles = useLive(() => db.puzzles.toArray(), []);
   const [done, setDone] = useState<string[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
   const list = useMemo(() => {
     if (!puzzles) return [];
-    const all = extra ? practiceQueue(puzzles) : (({ due, fresh }) => [...due, ...fresh])(todaysQueue(puzzles, Date.now()));
-    return all.filter((p) => !done.includes(p.id));
-  }, [puzzles, extra, done]);
+    const { due, fresh } = trainingQueue(puzzles, Date.now());
+    return [...due, ...fresh].filter((p) => !done.includes(p.id));
+  }, [puzzles, done]);
 
   // Das gerade gezeigte Puzzle festhalten, auch wenn es nach dem Lösen aus der Liste fällt
   useEffect(() => {
     if (!puzzles || current !== null) return;
-    if (list[0]) setCurrent(list[0].id);
+    const wanted = start && done.length === 0 ? list.find((p) => p.id === start) : undefined;
+    if (wanted ?? list[0]) setCurrent((wanted ?? list[0]).id);
     else exitToHub();
-  }, [puzzles, current, list]);
+  }, [puzzles, current, list, start, done]);
 
   const active = puzzles?.find((p) => p.id === current);
   if (!active) return <p className="text-muted-foreground">Lädt …</p>;
@@ -145,7 +138,7 @@ function MyErrorsSession({ extra }: { extra: boolean }) {
     <MyPuzzleView
       key={active.id}
       puzzle={active}
-      status={extra ? `noch ${remaining} neue` : `noch ${remaining} heute`}
+      status={`noch ${remaining}`}
       hasNext={remaining > 0}
       onNext={() => {
         setDone((d) => [...d, active.id]);

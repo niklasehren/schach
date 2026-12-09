@@ -3,7 +3,7 @@ import { db, type AnalysisRecord, type GameRecord, type PuzzleRecord } from '../
 import { useLive } from '../../db/useLive';
 import { useQueueState } from '../../analysis/useQueue';
 import { ERROR_TYPE_LABELS } from '../../analysis/errorTypes';
-import { practicedToday, practiceQueue, startOfDay, todaysQueue } from '../../training/leitner';
+import { practicedToday, startOfDay, startPuzzle, trainingQueue } from '../../training/leitner';
 import { getPuzzleRating, previewLichessPuzzle } from '../../training/general';
 import { themeOf } from '../../training/themes';
 import type { LichessPuzzle } from '../../training/lichess';
@@ -18,6 +18,8 @@ export type Preview = {
   game?: GameRecord;
   /** Fehlerart bzw. Thema der Stellung */
   topic: string | null;
+  /** Puzzle aus meinen Fehlern: antippen startet genau dieses */
+  puzzleId?: string;
 };
 
 const sideToMove = (fen: string) => (fen.split(' ')[1] === 'b' ? 'black' : 'white');
@@ -40,8 +42,9 @@ export function useOverview() {
   const [general, setGeneral] = useState<LichessPuzzle | null>(null);
 
   const now = Date.now();
-  const today = puzzles ? todaysQueue(puzzles, now) : null;
-  const first = today ? (today.due[0] ?? today.fresh[0] ?? null) : null;
+  const today = puzzles ? trainingQueue(puzzles, now) : null;
+  // Startbrett: neuestes ungesehenes Puzzle, sonst die nächste Wiederholung
+  const first = puzzles ? startPuzzle(puzzles, now) : null;
   const needGeneral = !!puzzles && !first;
 
   // Nichts fällig: Stellung aus dem Allgemeinen Training (passend zu meinen Schwächen)
@@ -63,7 +66,7 @@ export function useOverview() {
   let preview: Preview | null = null;
   if (first) {
     const game = games.find((g) => g.id === first.gameId);
-    preview = { fen: first.fen, orientation: sideToMove(first.fen), source: 'mine', game, topic: puzzleTopic(first, analyses) };
+    preview = { fen: first.fen, orientation: sideToMove(first.fen), source: 'mine', game, topic: puzzleTopic(first, analyses), puzzleId: first.id };
   } else if (general) {
     const mv = general.opponentMove;
     preview = { fen: general.fen, orientation: sideToMove(general.fen), lastMove: [mv.slice(0, 2), mv.slice(2, 4)], source: 'general', topic: themeOf(general.theme)?.label ?? null };
@@ -79,7 +82,6 @@ export function useOverview() {
     due: today.due.length + today.fresh.length,
     fresh: today.fresh.length,
     repeats: today.due.length,
-    practice: practiceQueue(puzzles).length,
     practiced: practicedToday(attemptsToday ?? [], now),
     preview,
     coach: coachInfo,

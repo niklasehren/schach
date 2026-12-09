@@ -2,9 +2,6 @@ import type { PuzzleRecord } from '../db/schema';
 
 /** Leitner-Kästen 1–5: Abstand bis zur nächsten Wiederholung in Tagen */
 export const INTERVALS = [1, 3, 7, 14, 30] as const;
-/** Tagesziel: so viele neue Puzzles pro Tag (danach „Weiter üben“ ohne Limit) */
-export const NEW_PER_DAY = 10;
-
 const DAY = 24 * 60 * 60 * 1000;
 
 export function startOfDay(t: number): number {
@@ -30,29 +27,30 @@ export function schedule(box: number, correct: boolean, now: number): { box: num
   return { box: next, due: addDays(startOfDay(now), INTERVALS[next - 1]) };
 }
 
+/** Fällige Wiederholung: nur Puzzles, die ich schon versucht habe (Kasten 1–5) und deren Termin erreicht ist. Neue (Kasten 0) sind nie „fällig“. */
 export const isDue = (p: PuzzleRecord, now: number) => p.box > 0 && p.due !== null && p.due <= startOfDay(now) + DAY - 1;
 
 /**
- * Heutige Aufgaben: alle fälligen Wiederholungen (älteste zuerst), dazu neue Puzzles bis zum Tageslimit –
- * Patzer vor Fehlern, neuere Partien zuerst, innerhalb einer Partie in Zugreihenfolge.
+ * Training aus meinen Fehlern, ohne Tageslimit: zuerst alle fälligen Wiederholungen (älteste zuerst),
+ * dann alle neuen Puzzles – aus den neuesten Partien zuerst (siehe practiceQueue).
  */
-export function todaysQueue(puzzles: PuzzleRecord[], now: number, newPerDay = NEW_PER_DAY): { due: PuzzleRecord[]; fresh: PuzzleRecord[] } {
-  const today = startOfDay(now);
+export function trainingQueue(puzzles: PuzzleRecord[], now: number): { due: PuzzleRecord[]; fresh: PuzzleRecord[] } {
   const due = puzzles.filter((p) => isDue(p, now)).sort((a, b) => a.due! - b.due! || a.id.localeCompare(b.id));
-  const seenToday = puzzles.filter((p) => p.firstSeen !== null && p.firstSeen >= today).length;
-  const room = Math.max(0, newPerDay - seenToday);
-  const fresh = practiceQueue(puzzles).slice(0, room);
-  return { due, fresh };
+  return { due, fresh: practiceQueue(puzzles) };
 }
 
 /**
- * „Weiter üben“ nach dem Tagesziel: alle noch nie geübten Puzzles, ohne Tageslimit, in derselben Reihenfolge.
- * Wiederholungen bleiben nach Leitner geplant und kommen hier nicht vor.
+ * Alle noch nie geübten Puzzles (Kasten 0): neueste Partie zuerst, damit meine aktuellen Fehler zuerst drankommen;
+ * innerhalb einer Partie in Zugreihenfolge. Wiederholungen bleiben nach Leitner geplant und kommen hier nicht vor.
  */
 export function practiceQueue(puzzles: PuzzleRecord[]): PuzzleRecord[] {
-  return puzzles
-    .filter((p) => p.box === 0)
-    .sort((a, b) => (a.class === b.class ? 0 : a.class === 'blunder' ? -1 : 1) || b.gameDate - a.gameDate || a.ply - b.ply);
+  return puzzles.filter((p) => p.box === 0).sort((a, b) => b.gameDate - a.gameDate || a.ply - b.ply || a.id.localeCompare(b.id));
+}
+
+/** Startbrett: das neueste noch nie gesehene Puzzle; gibt es keins, die nächste fällige Wiederholung */
+export function startPuzzle(puzzles: PuzzleRecord[], now: number): PuzzleRecord | null {
+  const { due, fresh } = trainingQueue(puzzles, now);
+  return fresh[0] ?? due[0] ?? null;
 }
 
 /** Wie viele verschiedene Puzzles aus meinen Fehlern heute geübt wurden (Lichess-Puzzles zählen nicht) */

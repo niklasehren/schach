@@ -35,6 +35,8 @@ export class AnalysisQueue {
   private looping = false;
   private started = false;
   private priority: string | null = null;
+  /** Zähler für die Reihenfolge: abwechselnd neueste Partie und die, die am längsten wartet */
+  private picks = 0;
   private engine: Engine | null = null;
   private sub: Subscription | null = null;
 
@@ -221,21 +223,31 @@ export class AnalysisQueue {
         if (g && hasMoves(g)) return g;
       }
     }
-    // Neueste zuerst; eine angefangene Partie zuerst fertig rechnen
+    // Eine angefangene Partie zuerst fertig rechnen
     const partial = await db.analyses.where('status').equals('partial').primaryKeys();
     for (const id of partial) {
       const g = await db.games.get(id);
       if (g && hasMoves(g)) return g;
     }
-    let next: GameRecord | undefined;
-    await db.games
-      .orderBy('date')
-      .reverse()
-      .until(() => next !== undefined)
-      .each((g) => {
-        if (!next && !finished.has(g.id) && hasMoves(g)) next = g;
-      });
-    return next;
+    const waiting: Pick<GameRecord, 'id' | 'date' | 'createdAt'>[] = [];
+    await db.games.each((g) => {
+      if (!finished.has(g.id) && hasMoves(g)) waiting.push({ id: g.id, date: g.date, createdAt: g.createdAt });
+    });
+    const id = pickWaiting(waiting, this.picks++);
+    return id ? db.games.get(id) : undefined;
+  }
+
+  /**
+   * Analyse nur speichern, wenn die Partie noch so in der Datenbank steht wie beim Start (Brettpartie bearbeitet oder
+   * gelöscht → nicht speichern, sonst bliebe eine verwaiste Analyse liegen). Prüfen und Schreiben in einer Transaktion.
+   */
+  private saveIfUnchanged(game: GameRecord, record: AnalysisRecord): Promise<boolean> {
+    return db.transaction('rw', db.games, db.analyses, async () => {
+      const now = await db.games.get(game.id);
+      if (!now || now.pgn !== game.pgn || now.myColor !== game.myColor) return false;
+      await db.analyses.put(record);
+      return true;
+    });
   }
 
   private async analyse(game: GameRecord) {
@@ -274,11 +286,10 @@ export class AnalysisQueue {
             baseTime: null,
             ms: Math.round((resume?.ms ?? 0) + performance.now() - startedAt),
           };
-          await db.analyses.put(partial);
+          await this.saveIfUnchanged(game, partial);
         },
       });
-      if (record) {
-        await db.analyses.put(withErrorTypes(game, record));
+      if (record && (await this.saveIfUnchanged(game, withErrorTypes(game, record)))) {
         // Aus den Fehlern dieser Partie gleich Puzzles machen
         await syncPuzzlesForGame(game.id).catch((e) => console.warn('Puzzles nicht erzeugt', e));
       }
@@ -305,6 +316,18 @@ export class AnalysisQueue {
       });
     }
   }
+}
+
+/**
+ * Nächste Partie aus den noch nicht analysierten: abwechselnd die neueste (eben gespielte Partien sind schnell fertig)
+ * und die, die am längsten wartet (früheste Aufnahme in die App). So rutschen ältere Partien nicht dauerhaft nach hinten,
+ * wenn laufend neue dazukommen und die App nur kurz offen ist.
+ */
+export function pickWaiting(waiting: Pick<GameRecord, 'id' | 'date' | 'createdAt'>[], turn: number): string | undefined {
+  if (waiting.length === 0) return undefined;
+  const newest = (a: (typeof waiting)[number], b: (typeof waiting)[number]) => b.date - a.date || a.id.localeCompare(b.id);
+  const longest = (a: (typeof waiting)[number], b: (typeof waiting)[number]) => a.createdAt - b.createdAt || a.date - b.date || a.id.localeCompare(b.id);
+  return [...waiting].sort(turn % 2 === 0 ? newest : longest)[0].id;
 }
 
 /** Die eine Warteschlange der App */

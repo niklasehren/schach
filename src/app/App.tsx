@@ -114,7 +114,7 @@ export function App() {
           {route.page === 'uebersicht' && <OverviewPage />}
           {route.page === 'partien' && <GamesPage />}
           {route.page === 'partie' && <GameViewPage id={route.id} ply={route.ply} />}
-          {route.page === 'training' && <TrainingPage key={route.mode === 'auswahl' ? window.location.hash : 'training'} mode={route.mode} theme={route.theme} filter={route.filter} />}
+          {route.page === 'training' && <TrainingPage key={route.mode === 'auswahl' || route.start ? window.location.hash : 'training'} mode={route.mode} theme={route.theme} filter={route.filter} start={route.start} />}
           {route.page === 'statistik' && <StatsPage />}
           {route.page === 'einstellungen' && <SettingsPage />}
           {route.page === 'brett' && <BoardEntryPage key={route.id ?? 'neu'} id={route.id} />}

@@ -64,9 +64,9 @@ test('Übersicht, Filter der Partienliste, Navigation', async ({ page }) => {
   await page.getByTestId('overview-start').click();
   await expect(page.getByTestId('puzzle-task')).toContainText('Finde einen besseren Zug');
   await page.goBack();
-  // Antippen des großen Bretts startet ebenfalls das erste Puzzle
+  // Antippen des großen Bretts startet genau die gezeigte Stellung
   await page.getByTestId('overview-board').click();
-  await expect(page).toHaveURL(/#\/training\/fehler$/);
+  await expect(page).toHaveURL(/#\/training\/fehler\/.+$/);
   await expect(page.getByTestId('puzzle-task')).toContainText('Finde einen besseren Zug');
   await page.goBack();
   // Antippen einer letzten Partie öffnet die Analyse

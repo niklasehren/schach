@@ -5,7 +5,7 @@ import fixture from '../fixtures/chesscom-zwischenzug.json';
 import { convertChessComGame, type ChessComGame } from '../../src/chesscom/convert';
 import { analyseGame } from '../../src/analysis/analyze';
 import { buildPuzzles, dedupe, fenKey, isAcceptable, solutionLine, ACCEPT_LOSS } from '../../src/training/puzzles';
-import { addDays, dueText, practiceQueue, schedule, startOfDay, todaysQueue, NEW_PER_DAY } from '../../src/training/leitner';
+import { addDays, dueText, isDue, practiceQueue, schedule, startOfDay, startPuzzle, trainingQueue } from '../../src/training/leitner';
 import { finishPuzzle, logAttempt, syncAllPuzzles } from '../../src/training/store';
 import { saveGame } from '../../src/db/games';
 import { db, TABLES, type AnalysisRecord, type GameRecord, type PuzzleRecord } from '../../src/db/schema';
@@ -111,34 +111,40 @@ describe('Leitner-Wiederholung', () => {
     id: `g:${i}`, userId: null, createdAt: 0, gameId: 'g', gameDate: 0, ply: i, fen: '', fenKey: `${i}`, played: '', line: [], class: 'mistake', winBefore: 50, box: 0, due: null, firstSeen: null, ...extra,
   });
 
-  it('Tageslimit: höchstens 10 neue, fällige Wiederholungen immer; Patzer vor Fehlern, neuere Partien zuerst', () => {
-    const fresh = Array.from({ length: 15 }, (_, i) => make(i, { class: i % 3 === 0 ? 'blunder' : 'mistake', gameDate: i }));
-    const due = [make(100, { box: 2, due: day(0) }), make(101, { box: 1, due: day(-2) }), make(102, { box: 3, due: day(2) })];
-    const q = todaysQueue([...fresh, ...due], now);
-    expect(q.due.map((p) => p.ply)).toEqual([101, 100]);
-    expect(q.fresh).toHaveLength(NEW_PER_DAY);
-    expect(q.fresh.slice(0, 5).every((p) => p.class === 'blunder')).toBe(true);
-    expect(q.fresh[0].gameDate).toBeGreaterThan(q.fresh[1].gameDate);
-    // heute schon 7 neue geübt → nur noch 3
-    const seen = Array.from({ length: 7 }, (_, i) => make(200 + i, { box: 2, due: day(3), firstSeen: now - 1000 }));
-    expect(todaysQueue([...fresh, ...seen], now).fresh).toHaveLength(3);
+  it('Neue Puzzles (Kasten 0) sind nie fällig – auch nicht mit leerem Termin', () => {
+    expect(isDue(make(1, { box: 0, due: null }), now)).toBe(false);
+    // auch ein (fehlerhaft) gesetzter Termin macht ein ungesehenes Puzzle nicht zur Wiederholung
+    expect(isDue(make(2, { box: 0, due: day(-5) }), now)).toBe(false);
+    expect(isDue(make(3, { box: 1, due: day(0) }), now)).toBe(true);
+    expect(isDue(make(4, { box: 2, due: day(1) }), now)).toBe(false);
   });
 
-  it('Weiter üben: nach dem Tagesziel alle übrigen neuen Puzzles ohne Limit, Wiederholungen bleiben geplant', () => {
-    const fresh = Array.from({ length: 25 }, (_, i) => make(i, { class: i % 4 === 0 ? 'blunder' : 'mistake', gameDate: i }));
-    // Tagesziel erledigt: 10 neue heute geübt, jetzt in Kasten 2 bzw. 1
-    const seen = Array.from({ length: NEW_PER_DAY }, (_, i) => make(300 + i, { box: i % 2 ? 2 : 1, due: day(i % 2 ? 3 : 1), firstSeen: now - 1000 }));
-    const notDue = make(400, { box: 3, due: day(5) });
-    const all = [...fresh, ...seen, notDue];
-    expect(todaysQueue(all, now).fresh).toHaveLength(0);
-    const more = practiceQueue(all);
-    // alle 25 neuen, kein Limit, keine Wiederholungen (auch keine erst später fälligen)
-    expect(more).toHaveLength(25);
-    expect(more.every((p) => p.box === 0)).toBe(true);
-    // gleiche Reihenfolge wie beim Tagesziel: Patzer zuerst, neuere Partien zuerst
-    expect(more.slice(0, 7).every((p) => p.class === 'blunder')).toBe(true);
-    expect(more[0].gameDate).toBeGreaterThan(more[1].gameDate);
-    expect(practiceQueue(fresh).slice(0, NEW_PER_DAY)).toEqual(todaysQueue(fresh, now).fresh);
+  it('Kein Tageslimit: alle neuen Puzzles, neueste Partie zuerst (egal ob Fehler oder Patzer); Wiederholungen nur geübte, älteste zuerst', () => {
+    const fresh = Array.from({ length: 25 }, (_, i) => make(i, { class: i % 3 === 0 ? 'blunder' : 'mistake', gameId: `g${i}`, id: `g${i}:${i}`, gameDate: i }));
+    const due = [make(100, { box: 2, due: day(0) }), make(101, { box: 1, due: day(-2) }), make(102, { box: 3, due: day(2) })];
+    // heute schon 10 neue geübt: kein Einfluss mehr
+    const seen = Array.from({ length: 10 }, (_, i) => make(200 + i, { box: 2, due: day(3), firstSeen: now - 1000 }));
+    const q = trainingQueue([...fresh, ...due, ...seen], now);
+    expect(q.due.map((p) => p.ply)).toEqual([101, 100]);
+    expect(q.fresh).toHaveLength(25);
+    expect(q.fresh.map((p) => p.gameDate)).toEqual(Array.from({ length: 25 }, (_, i) => 24 - i));
+    expect(practiceQueue([...fresh, ...due])).toEqual(q.fresh);
+  });
+
+  it('Innerhalb einer Partie in Zugreihenfolge', () => {
+    const q = practiceQueue([make(30, { class: 'blunder', gameDate: 5 }), make(12, { class: 'mistake', gameDate: 5 }), make(40, { gameId: 'alt', id: 'alt:40', gameDate: 1 })]);
+    expect(q.map((p) => p.id)).toEqual(['g:12', 'g:30', 'alt:40']);
+  });
+
+  it('Startbrett: neuestes ungesehenes Puzzle, sonst die nächste Wiederholung, sonst keins', () => {
+    const old = make(1, { gameId: 'alt', id: 'alt:1', gameDate: 1 });
+    const newest = make(2, { gameId: 'neu', id: 'neu:2', gameDate: 9 });
+    const due = make(3, { gameId: 'w', id: 'w:3', box: 1, due: day(-3) });
+    expect(startPuzzle([old, due, newest], now)?.id).toBe('neu:2');
+    // ein neues Puzzle aus einer noch neueren Partie wechselt das Startbrett
+    expect(startPuzzle([old, due, newest, make(4, { gameId: 'neuer', id: 'neuer:4', gameDate: 10 })], now)?.id).toBe('neuer:4');
+    expect(startPuzzle([due], now)?.id).toBe('w:3');
+    expect(startPuzzle([make(5, { box: 2, due: day(4) })], now)).toBeNull();
   });
 
   it('Versuche werden protokolliert, Abschluss setzt Kasten und Termin', async () => {
