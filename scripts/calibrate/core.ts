@@ -11,7 +11,9 @@ import type { Engine } from '../../src/engine/stockfish';
 import type { PositionEval, Side } from '../../src/db/schema';
 
 /** Bewertungstiefe für alle Messungen (Menschen wie Bots) */
-export const EVAL_DEPTH = 12;
+/** Messtiefe; CALIB_EVAL_DEPTH=16 und CALIB_FULL=1 messen wie die Partie-Analyse der App (Phase „strength“) */
+export const EVAL_DEPTH = Number(process.env.CALIB_EVAL_DEPTH ?? 12);
+const FULL_GAME = process.env.CALIB_FULL === '1';
 /** Ab hier gilt eine Partie als entschieden; danach wird nicht mehr gezählt (Menschen geben auf, Bots spielen weiter) */
 export const DECIDED_CP = 1000;
 const MAX_PLIES = 240;
@@ -51,7 +53,7 @@ export async function measure(fens: string[]): Promise<GameStats> {
   for (const fen of fens) {
     const e = terminal(fen) ?? (await getEngine().evaluate(fen, { depth: EVAL_DEPTH }));
     evals.push(e);
-    if (decided(e)) break;
+    if (!FULL_GAME && decided(e)) break;
   }
   const side = (): SideStats => ({ moves: 0, accuracy: null, inaccuracies: 0, mistakes: 0, blunders: 0 });
   const stats = { white: side(), black: side() };

@@ -9,6 +9,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useOverview, type OverviewData } from './overview/useOverview';
 import { RatingTrend } from './overview/RatingTrend';
+import { StrengthCard } from './overview/StrengthCard';
 import { EndBoard, errorsText, gameHref, myErrors, opponentOf, resultColor, resultWord, shortDate, TrendMark } from '../components/GameBits';
 
 const brassButton = 'h-12 bg-brass px-6 text-base font-bold text-brass-foreground no-underline hover:bg-brass/90';
@@ -29,7 +30,10 @@ export function OverviewPage() {
       <Today d={d} />
       <CoachSection d={d} />
       <section className="grid gap-12 border-t pt-8 md:grid-cols-[1.45fr_1fr] md:gap-14">
-        <RatingTrend games={d.games} />
+        <div className="flex flex-col gap-8">
+          <RatingTrend games={d.games} />
+          <StrengthCard games={d.games} analyses={d.byId} />
+        </div>
         <Errors d={d} />
       </section>
       <RecentGames d={d} />

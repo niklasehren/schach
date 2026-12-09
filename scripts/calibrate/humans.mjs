@@ -5,7 +5,7 @@
 //   node scripts/calibrate/humans.mjs [Partien pro Stufe, Standard 80]
 //
 // Auswahl: gewertete Rapid-Partien, beide Spieler in derselben 100er-Stufe (Lichess-Wertung), mindestens 20 Halbzüge,
-// normal beendet oder Zeit überschritten. Ergebnis: scripts/.cache/calibrate/humans.json
+// normal beendet oder Zeit überschritten. Ergebnis: scripts/.cache/calibrate/humans-games.json (Messergebnisse: humans.json)
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createZstdDecompress } from 'node:zlib';
 import { createInterface } from 'node:readline';
@@ -14,7 +14,7 @@ import { join } from 'node:path';
 
 const URL = 'https://database.lichess.org/standard/lichess_db_standard_rated_2026-10.pgn.zst';
 const ROOT = join(import.meta.dirname, '../..');
-const OUT = join(ROOT, 'scripts/.cache/calibrate/humans.json');
+const OUT = join(ROOT, 'scripts/.cache/calibrate/humans-games.json');
 const PER_BRACKET = Number(process.argv[2] ?? 80);
 /** Lichess-Rapid-Stufen (Mitte), passend zu Chess.com-Rapid ~200–2000 (Umrechnung in src/engine/ratingScale.ts) */
 const BRACKETS = Array.from({ length: 16 }, (_, i) => 800 + i * 100);

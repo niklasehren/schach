@@ -6,6 +6,9 @@
 //   node scripts/calibrate/fit.mjs             Elo → Einstellung berechnen, src/engine/calibration.json schreiben
 //   node scripts/calibrate/run.mjs matches     Gegenprobe: Stufen gegeneinander (nach fit.mjs)
 //   node scripts/calibrate/fit.mjs             nochmal: Bericht mit den Match-Ergebnissen
+//   CALIB_EVAL_DEPTH=16 CALIB_FULL=1 node scripts/calibrate/run.mjs strength
+//                                              Menschen wie die Partie-Analyse der App messen (Spielstärke aus Genauigkeit)
+//   node scripts/calibrate/strength-fit.mjs    Kurve Elo → Genauigkeit, src/stats/strengthCurve.json schreiben
 // Ergebnisse liegen in scripts/.cache/calibrate/<phase>.json. Parallel in mehreren Prozessen (CALIB_PROCS, Standard 8).
 import { fork } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -23,8 +26,8 @@ export const SF_GRID = [1320, 1400, 1500, 1600, 1700, 1800, 2000, 2200];
 export const MATCH_PAIRS = [200, 400, 600, 800, 1000, 1200, 1400, 1600, 1800, 2000].map((e) => [e, e + 200]);
 
 function jobsFor(p) {
-  if (p === 'humans') {
-    const { brackets } = JSON.parse(readFileSync(join(DIR, 'humans.json'), 'utf8'));
+  if (p === 'humans' || p === 'strength') {
+    const { brackets } = JSON.parse(readFileSync(join(DIR, 'humans-games.json'), 'utf8'));
     return Object.entries(brackets).flatMap(([bracket, games]) => games.map((g) => ({ kind: 'human', bracket: Number(bracket), white: g.white, black: g.black, moves: g.moves })));
   }
   let seed = 1;
