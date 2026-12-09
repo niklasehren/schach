@@ -5,7 +5,8 @@
  * - Buch: alle Züge ab dem ersten, solange die Stellung in der freien Lichess-Eröffnungsliste steht
  * - Brillant: bester oder fast bester Zug (≤ 2 Punkte) mit echtem Opfer (laut Engine-Variante ≥ 2 Bauerneinheiten weniger
  *   als vor dem Zug), danach mindestens ausgeglichen (≥ 45 %), vorher nicht schon klar besser (< 80 %)
- * - Sehr gut: einziger guter Zug (Block D, braucht den zweitbesten Zug)
+ * - Sehr gut: Engine-Zug, und jeder andere Zug wäre mindestens ein Fehler gewesen (zweitbester Zug ≥ 10 Punkte schlechter,
+ *   MultiPV 2), danach noch im Spiel (≥ 30 %); kein einfaches Zurückschlagen auf dem Feld, auf dem der Gegner gerade geschlagen hat
  * - Verpasste Chance: der Gegner hat gerade einen Fehler/Patzer gemacht, mein Zug ist selbst Fehler/Patzer und gibt nur
  *   dieses Geschenk zurück (danach höchstens 5 Punkte schlechter als vor dem Fehler des Gegners)
  * - Patzer / Fehler / Ungenauigkeit: wie bisher (Lichess: ≥ 15 / 10 / 5 Punkte, Matt-Sonderregeln)
@@ -49,7 +50,15 @@ type Context = {
   materialLoss: number;
   /** Letzter Zug des Gegners (davor) */
   oppPrev?: MoveAnalysis;
+  /** Abstand zum besten anderen Zug (Prozentpunkte), falls nachgerechnet */
+  gap?: number | null;
 };
+
+export const GREAT_GAP = 10;
+
+/** Einfaches Zurückschlagen: der Gegner hat gerade auf diesem Feld geschlagen, ich schlage dort zurück */
+export const isRecapture = (m: Pick<MoveAnalysis, 'uci' | 'san'>, oppPrev?: Pick<MoveAnalysis, 'uci' | 'san'>) =>
+  !!oppPrev && oppPrev.san.includes('x') && m.san.includes('x') && m.uci.slice(2, 4) === oppPrev.uci.slice(2, 4);
 
 export function labelFor(m: MoveAnalysis, ctx: Context): MoveLabel {
   if (ctx.book) return 'book';
@@ -62,6 +71,7 @@ export function labelFor(m: MoveAnalysis, ctx: Context): MoveLabel {
   if (m.class) return m.class;
   const best = !!m.best && m.uci === m.best;
   if ((best || m.loss <= EXCELLENT_LOSS) && ctx.materialLoss >= SACRIFICE && m.winAfter >= 45 && m.winBefore < 80) return 'brilliant';
+  if (best && ctx.gap != null && ctx.gap >= GREAT_GAP && m.winAfter >= 30 && !isRecapture(m, ctx.oppPrev)) return 'great';
   if (best) return 'best';
   if (m.loss <= EXCELLENT_LOSS) return 'excellent';
   return 'good';
@@ -73,6 +83,7 @@ export function labelSides(
   fens: string[],
   evals: (PositionEval | null)[],
   bookPlies: number,
+  alternatives: Record<number, number | null> = {},
 ): { white: MoveAnalysis[]; black: MoveAnalysis[] } {
   const byPly = new Map<number, MoveAnalysis>([...sides.white, ...sides.black].map((m) => [m.ply, m]));
   const label = (side: Side) =>
@@ -82,6 +93,7 @@ export function labelSides(
         book: m.ply <= bookPlies,
         materialLoss: materialLossAfterPv(fens[m.ply - 1], fens[m.ply], evals[m.ply]?.pv, side),
         oppPrev: byPly.get(m.ply - 1),
+        gap: alternatives[m.ply],
       }),
     }));
   return { white: label('white'), black: label('black') };
@@ -101,7 +113,7 @@ export function withLabelsSync(game: GameRecord, analysis: AnalysisRecord, book:
   const acc = gameAccuracy(analysis.evals);
   return {
     ...analysis,
-    sides: labelSides(analysis.sides, parsed.fens, analysis.evals, opening?.bookPlies ?? 0),
+    sides: labelSides(analysis.sides, parsed.fens, analysis.evals, opening?.bookPlies ?? 0, analysis.alternatives),
     accuracy: { white: acc?.white ?? null, black: acc?.black ?? null },
     opening,
     labelsVersion: LABELS_VERSION,
@@ -134,4 +146,29 @@ export async function backfillLabels(): Promise<number> {
     await new Promise((r) => setTimeout(r, 30));
   }
   return n;
+}
+
+export type KeyMoment = { move: MoveAnalysis; side: Side; label: MoveLabel };
+
+const KEY_LABELS: MoveLabel[] = ['brilliant', 'great', 'blunder', 'miss', 'mistake'];
+/** Höchstens so viele Schlüsselmomente je Partie */
+export const MAX_KEY_MOMENTS = 6;
+export const MAX_GOOD_MOMENTS = 2;
+
+/**
+ * Schlüsselmomente einer Partie (beide Seiten): bis zu 2 gute Züge (Brillant vor Sehr gut, frühere zuerst), dazu die Fehler
+ * mit dem größten Verlust (Patzer, Verpasste Chance, Fehler) – zusammen höchstens 6, in Zugreihenfolge.
+ */
+export function keyMoments(sides: { white: MoveAnalysis[]; black: MoveAnalysis[] }): KeyMoment[] {
+  const all = (['white', 'black'] as Side[]).flatMap((side) =>
+    sides[side].filter((m) => m.label && KEY_LABELS.includes(m.label)).map((m) => ({ move: m, side, label: m.label! })),
+  );
+  const good = all
+    .filter((k) => k.label === 'brilliant' || k.label === 'great')
+    .sort((a, b) => Number(b.label === 'brilliant') - Number(a.label === 'brilliant') || a.move.ply - b.move.ply)
+    .slice(0, MAX_GOOD_MOMENTS);
+  const bad = all.filter((k) => k.label !== 'brilliant' && k.label !== 'great').sort((a, b) => b.move.loss - a.move.loss || a.move.ply - b.move.ply);
+  return [...good, ...bad]
+    .slice(0, MAX_KEY_MOMENTS)
+    .sort((a, b) => a.move.ply - b.move.ply);
 }

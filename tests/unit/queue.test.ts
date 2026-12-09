@@ -133,4 +133,36 @@ describe('Analyse-Warteschlange', () => {
     q.stop();
     engine.terminate();
   }, 200000);
+
+  it('„Sehr gut“: neue Analyse rechnet den zweitbesten Zug mit, ältere Analysen bekommen ihn nachgetragen', async () => {
+    const game = games[0];
+    await saveGame(game);
+    const run = { evaluations: 0, candidates: 0 };
+    const q = new AnalysisQueue(() => nodeEngine(run), { depth: 8 });
+    await q.start();
+    await until(async () => (await db.analyses.get(game.id))?.status === 'done' && q.state.status === 'idle', 120000);
+    const done = (await db.analyses.get(game.id))!;
+    expect(done.alternatives).toBeDefined();
+    expect(Object.keys(done.alternatives!).length).toBe(run.candidates);
+    expect(run.candidates).toBeGreaterThan(0);
+    // Nur Halbzüge, in denen der Engine-Zug gespielt wurde
+    const moves = [...done.sides!.white, ...done.sides!.black];
+    for (const ply of Object.keys(done.alternatives!).map(Number)) {
+      const m = moves.find((x) => x.ply === ply)!;
+      expect(m.uci).toBe(m.best);
+    }
+    expect(moves.every((m) => !!m.label)).toBe(true);
+    q.stop();
+
+    // Ältere Analyse ohne zweitbesten Zug: wird nachgetragen, ohne die Partie neu zu bewerten
+    const { alternatives: _drop, ...old } = done;
+    await db.analyses.put(old);
+    const again = { evaluations: 0, candidates: 0 };
+    const q2 = new AnalysisQueue(() => nodeEngine(again), { depth: 8 });
+    await q2.start();
+    await until(async () => (await db.analyses.get(game.id))?.alternatives !== undefined, 120000);
+    expect(again.evaluations).toBe(0);
+    expect(again.candidates).toBe(run.candidates);
+    q2.stop();
+  }, 300000);
 });

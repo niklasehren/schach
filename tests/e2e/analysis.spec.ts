@@ -56,6 +56,13 @@ test('Schäfermatt wird analysiert: Markierungen, Zusammenfassung, Zum ersten Fe
   expect(Number(await page.getByTestId('report-book').locator('td').first().innerText())).toBeGreaterThan(0);
   await expect(page.getByTestId('report-opening')).toContainText('Eröffnung: ');
   await expect(page.getByTestId('report-opening')).not.toContainText('nicht im Eröffnungsbuch');
+  // Schlüsselmoment: der Patzer Sf6 von Ben; Klick springt zu diesem Zug
+  const moment = page.getByTestId('key-moment').filter({ hasText: 'Sf6' });
+  await expect(moment).toContainText('Patzer von Ben');
+  await moment.click();
+  await page.getByTestId('tab-zuege').click();
+  await expect(current(page)).toHaveText(/Sf6/);
+  await page.getByTestId('tab-bericht').click();
   await shot(page, 'analyse-bericht');
 });
 

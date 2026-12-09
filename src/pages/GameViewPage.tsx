@@ -406,7 +406,7 @@ function GameView({ game, initialPly }: { game: GameRecord; initialPly: number }
             )}
           </TabsContent>
           <TabsContent value="bericht" className="flex min-h-0 animate-in flex-col gap-4 overflow-y-auto py-4 pr-1 text-base fade-in-0">
-            {done ? <GameReport game={game} analysis={done} /> : <AnalysisBox game={game} analysis={analysis} />}
+            {done ? <GameReport game={game} analysis={done} moveText={labels} current={ply} onPick={goTo} /> : <AnalysisBox game={game} analysis={analysis} />}
           </TabsContent>
           <TabsContent value="zuege" className="flex min-h-0 flex-col overflow-y-auto">
             <MoveList moves={parsed.moves.map((m) => m.san)} currentPly={ply} onSelect={goTo} marks={marks} />

@@ -2,7 +2,8 @@ import { liveQuery, type Subscription } from 'dexie';
 import { Engine, EngineCrashedError, type SearchLimit } from '../engine/stockfish';
 import { db, type AnalysisRecord, type GameRecord } from '../db/schema';
 import { getSetting, setSetting } from '../db/games';
-import { analyseGame, DEFAULT_LIMIT } from './analyze';
+import { analyseGame, DEFAULT_LIMIT, parseGame } from './analyze';
+import { computeAlternatives } from './alternatives';
 import { syncPuzzlesForGame } from '../training/store';
 import { withLabels } from './labels';
 import { withErrorTypes } from './errorTypes';
@@ -38,6 +39,8 @@ export class AnalysisQueue {
   private priority: string | null = null;
   /** Zähler für die Reihenfolge: abwechselnd neueste Partie und die, die am längsten wartet */
   private picks = 0;
+  /** In dieser Sitzung schon nachgerechnet (auch wenn das Speichern ausfiel) – nicht endlos wiederholen */
+  private refined = new Set<string>();
   private engine: Engine | null = null;
   private sub: Subscription | null = null;
 
@@ -205,8 +208,14 @@ export class AnalysisQueue {
     try {
       while (!this.shouldStop()) {
         const game = await this.pickNext();
-        if (!game) break;
-        await this.analyse(game);
+        if (game) {
+          await this.analyse(game);
+          continue;
+        }
+        // Sonst nichts zu tun: ältere Analysen um den zweitbesten Zug („Sehr gut“) ergänzen
+        const old = await this.pickRefine();
+        if (!old) break;
+        await this.refine(old);
       }
     } finally {
       this.looping = false;
@@ -236,6 +245,47 @@ export class AnalysisQueue {
     });
     const id = pickWaiting(waiting, this.picks++);
     return id ? db.games.get(id) : undefined;
+  }
+
+  /** Neueste fertige Analyse ohne zweitbesten Zug */
+  private async pickRefine(): Promise<AnalysisRecord | undefined> {
+    const todo = await db.analyses.where('status').equals('done').filter((a) => !!a.sides && a.alternatives === undefined && !this.refined.has(a.gameId)).toArray();
+    if (todo.length === 0) return undefined;
+    const games = new Map((await db.games.bulkGet(todo.map((a) => a.gameId))).filter((g) => !!g).map((g) => [g!.id, g!]));
+    return todo.filter((a) => games.has(a.gameId)).sort((a, b) => games.get(b.gameId)!.date - games.get(a.gameId)!.date)[0];
+  }
+
+  /** Zweitbesten Zug nachrechnen und die Kategorien neu setzen; nur speichern, wenn sich Partie und Analyse nicht geändert haben */
+  private async refine(analysis: AnalysisRecord) {
+    const game = await db.games.get(analysis.gameId);
+    if (!game) return;
+    const engine = this.useEngine();
+    this.refined.add(game.id);
+    let alternatives: Record<number, number | null> | null;
+    let labelled: AnalysisRecord;
+    try {
+      labelled = await withLabels(game, analysis);
+      alternatives = await computeAlternatives(labelled, parseGame(game).fens, engine, this.shouldStop);
+    } catch (e) {
+      if (e instanceof EngineCrashedError || engine.crashed) {
+        this.markCrashed(e);
+        return;
+      }
+      console.warn('Zweitbester Zug nicht berechnet', game.id, e);
+      alternatives = {};
+      labelled = analysis;
+    }
+    if (!alternatives) {
+      // Pause: später erneut
+      this.refined.delete(game.id);
+      return;
+    }
+    const record = await withLabels(game, { ...labelled, alternatives });
+    await db.transaction('rw', db.games, db.analyses, async () => {
+      const [g, a] = await Promise.all([db.games.get(game.id), db.analyses.get(game.id)]);
+      if (!g || g.pgn !== game.pgn || g.myColor !== game.myColor || a?.updatedAt !== analysis.updatedAt) return;
+      await db.analyses.put(record);
+    });
   }
 
   /**
@@ -290,7 +340,13 @@ export class AnalysisQueue {
           await this.saveIfUnchanged(game, partial);
         },
       });
-      if (record && (await this.saveIfUnchanged(game, await withLabels(game, withErrorTypes(game, record))))) {
+      let full = record && (await withLabels(game, withErrorTypes(game, record)));
+      if (full) {
+        // „Sehr gut“: zweitbester Zug; bei Pause ohne – dann später nachgetragen
+        const alternatives = await computeAlternatives(full, parseGame(game).fens, engine, this.shouldStop);
+        if (alternatives) full = await withLabels(game, { ...full, alternatives });
+      }
+      if (full && (await this.saveIfUnchanged(game, full))) {
         // Aus den Fehlern dieser Partie gleich Puzzles machen
         await syncPuzzlesForGame(game.id).catch((e) => console.warn('Puzzles nicht erzeugt', e));
       }

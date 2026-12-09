@@ -172,6 +172,8 @@ export type AnalysisRecord = {
   opening?: { name: string; eco: string; bookPlies: number } | null;
   /** Version der Zug-Kategorien (zum Nachtragen) */
   labelsVersion?: number;
+  /** Für „Sehr gut“: Halbzug → Abstand des gespielten Engine-Zugs zum besten anderen Zug (Prozentpunkte), null = kein zweiter Zug */
+  alternatives?: Record<number, number | null>;
 };
 
 /** Puzzle aus einem eigenen Fehler (Block 7) */

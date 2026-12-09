@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Chess } from 'chess.js';
-import { labelCounts, labelFor, labelSides } from '../../src/analysis/labels';
+import { isRecapture, keyMoments, labelCounts, labelFor, labelSides } from '../../src/analysis/labels';
+import { gapOf } from '../../src/analysis/alternatives';
 import { germanOpeningName, loadOpeningBook, openingInfo } from '../../src/analysis/openingBook';
 import type { MoveAnalysis } from '../../src/db/schema';
 
@@ -36,6 +37,36 @@ describe('Zug-Kategorien', () => {
     expect(labelFor(mv({ uci: 'e2e4', winBefore: 85, winAfter: 20, loss: 65, class: 'blunder' }), { ...ctx, oppPrev: opp })).toBe('blunder');
     // Ohne vorherigen Fehler des Gegners: normaler Fehler
     expect(labelFor(mv({ uci: 'e2e4', winBefore: 85, winAfter: 70, loss: 15, class: 'blunder' }), ctx)).toBe('blunder');
+  });
+  it('Sehr gut: Engine-Zug, jeder andere Zug mindestens ein Fehler; nicht bei einfachem Zurückschlagen', () => {
+    expect(labelFor(mv({}), { ...ctx, gap: 12 })).toBe('great');
+    expect(labelFor(mv({}), { ...ctx, gap: 8 })).toBe('best');
+    expect(labelFor(mv({}), { ...ctx, gap: null })).toBe('best');
+    expect(labelFor(mv({ winAfter: 20, winBefore: 20 }), { ...ctx, gap: 15 })).toBe('best');
+    const capture = mv({ ply: 20, san: 'Lxe5', uci: 'c3e5', class: undefined });
+    const back = mv({ san: 'dxe5', uci: 'd6e5', best: 'd6e5' });
+    expect(isRecapture(back, capture)).toBe(true);
+    expect(labelFor(back, { ...ctx, gap: 40, oppPrev: capture })).toBe('best');
+    // Brillant geht vor
+    expect(labelFor(mv({}), { ...ctx, gap: 30, materialLoss: 3 })).toBe('brilliant');
+  });
+  it('Abstand zum besten anderen Zug aus MultiPV (Sicht des Ziehenden)', () => {
+    expect(gapOf([{ uci: 'a', cp: 100 }, { uci: 'b', cp: -100 }], 'a')).toBeCloseTo(18.2, 0);
+    // Gespielter Zug nur zweitbester in dieser Suche: negativ
+    expect(gapOf([{ uci: 'b', cp: 50 }, { uci: 'a', cp: 40 }], 'a')!).toBeLessThan(0);
+    expect(gapOf([{ uci: 'a', cp: 0 }], 'a')).toBeNull();
+    expect(gapOf([{ uci: 'a', mate: 2 }, { uci: 'b', cp: 0 }], 'a')).toBeGreaterThan(45);
+  });
+  it('Schlüsselmomente: höchstens 2 gute Züge (Brillant zuerst), dann die größten Fehler, höchstens 6, in Zugreihenfolge', () => {
+    const many = [1, 3, 5].map((ply) => mv({ ply, label: 'great' }));
+    const k2 = keyMoments({ white: [...many, mv({ ply: 9, label: 'brilliant' })], black: [mv({ ply: 2, label: 'blunder', loss: 30 })] });
+    expect(k2.map((x) => `${x.move.ply}${x.label}`)).toEqual(['1great', '2blunder', '9brilliant']);
+    const w = [mv({ ply: 1, label: 'great' }), mv({ ply: 3, label: 'mistake', loss: 11 }), mv({ ply: 5, label: 'blunder', loss: 40 }), mv({ ply: 7, label: 'inaccuracy', loss: 6 })];
+    const b = [2, 4, 6, 8, 10].map((ply, i) => mv({ ply, label: 'blunder', loss: 20 + i }));
+    const k = keyMoments({ white: w, black: b });
+    expect(k).toHaveLength(6);
+    expect(k.map((x) => x.move.ply)).toEqual([1, 4, 5, 6, 8, 10]);
+    expect(k[0].label).toBe('great');
   });
   it('zählt je Kategorie', () => {
     const c = labelCounts([mv({ label: 'best' }), mv({ label: 'best' }), mv({ label: 'miss' })]);
