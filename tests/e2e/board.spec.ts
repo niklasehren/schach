@@ -73,8 +73,11 @@ test('Gegen Stockfish als Schwarz: Computer eröffnet und antwortet', async ({ p
   const slider = page.getByRole('slider', { name: 'Spielstärke' });
   await slider.focus();
   await slider.press('Home');
-  await expect(page.locator('.strength-label')).toHaveText('Einsteiger 1/4');
+  // Schwächste Stufe: Elo 200 mit der eigenen Abschwächung (MultiPV im Browser)
+  await expect(page.locator('.strength-label')).toHaveText('Elo 200');
+  await expect(page.getByText('eigene Abschwächung, an menschlichen Partien kalibriert')).toBeVisible();
   await page.getByRole('button', { name: 'Partie starten' }).click();
+  await expect(page.getByTestId('player-white')).toContainText('Elo 200');
 
   // Stockfish (Weiß) zieht zuerst
   await expect(page.locator('.movelist-move')).toHaveCount(1, { timeout: 15000 });
@@ -115,34 +118,49 @@ test('Bauernumwandlung mit Auswahl', async ({ page }) => {
 });
 
 test('Spielstärke: Empfehlung aus der Chess.com-Wertung, eigene Wahl wird gemerkt; Farbe als Kreis', async ({ page }) => {
-  // Ohne Chess.com-Partien: Einstiegs-Empfehlung statt Elo 1500
+  // Ohne Chess.com-Partien: Einstiegs-Empfehlung Elo 600
   await page.goto('/#/spielen');
-  await expect(page.locator('.strength-label')).toHaveText('Einsteiger 2/4');
-  await expect(page.getByTestId('strength-note')).toHaveText('Stockfish-Elo ist nicht mit einer Chess.com-Wertung vergleichbar. Empfohlen zum Einstieg: Einsteiger 2/4 (gewählt).');
+  await expect(page.locator('.strength-label')).toHaveText('Elo 600');
+  await expect(page.getByTestId('strength-note')).toHaveText('Elo wie bei Chess.com (Rapid), an echten Partien kalibriert – ungefähr, nicht auf den Punkt genau. Empfohlen zum Einstieg: Elo 600 (gewählt).');
 
-  // Mit Chess.com-Partien (Wertung um 350): Einsteiger 1/4
+  // Mit Chess.com-Partien (letzte Rapid-Wertung 435): Elo 450
   await mockChessCom(page);
   await runImport(page, 'testspieler');
   await expect(page.getByTestId('import-result')).toContainText('6 neue Partien');
   await page.goto('/#/spielen');
   await page.reload();
-  await expect(page.locator('.strength-label')).toHaveText('Einsteiger 1/4');
-  await expect(page.getByTestId('strength-note')).toContainText('nicht mit deiner Chess.com-Wertung vergleichbar. Empfohlen für dich: Einsteiger 1/4 (gewählt).');
+  await expect(page.locator('.strength-label')).toHaveText('Elo 450');
+  await expect(page.getByTestId('strength-note')).toContainText('Empfohlen für dich: Elo 450 (gewählt).');
 
   // Eigene Wahl bleibt nach Neuladen; Antippen der Empfehlung setzt sie wieder
   const slider = page.getByRole('slider', { name: 'Spielstärke' });
   await slider.focus();
   await slider.press('End');
-  await expect(page.locator('.strength-label')).toHaveText('Elo 3000');
+  await expect(page.locator('.strength-label')).toHaveText('Elo 3190');
+  await expect(page.getByText(/^Stockfish mit Elo-Begrenzung \(intern \d+\)$/)).toBeVisible();
+  // Pfeiltaste: 50er-Schritte
+  await slider.press('ArrowLeft');
+  await expect(page.locator('.strength-label')).toHaveText('Elo 3150');
   await page.reload();
-  await expect(page.locator('.strength-label')).toHaveText('Elo 3000');
+  await expect(page.locator('.strength-label')).toHaveText('Elo 3150');
   await page.getByTestId('strength-recommended').click();
-  await expect(page.locator('.strength-label')).toHaveText('Einsteiger 1/4');
+  await expect(page.locator('.strength-label')).toHaveText('Elo 450');
   await page.reload();
-  await expect(page.locator('.strength-label')).toHaveText('Einsteiger 1/4');
+  await expect(page.locator('.strength-label')).toHaveText('Elo 450');
 
   // Farbe der Spieler als gefüllter Kreis
   const dot = page.getByTestId('player-white').locator('.color-dot');
   await expect(dot).toHaveAttribute('data-color', 'white');
   await expect(dot).toHaveClass(/rounded-full/);
+});
+
+test('Gespeicherte alte Stufe (vor Dezember 2026) wird als Elo übernommen', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem('alt')) {
+      sessionStorage.setItem('alt', '1');
+      localStorage.setItem('schach.setup', JSON.stringify({ mode: 'computer', colorChoice: 'white', strengthIndex: 6, strengthChosen: true, whiteName: '', blackName: '', friendMe: 'none' }));
+    }
+  });
+  await page.goto('/#/spielen');
+  await expect(page.locator('.strength-label')).toHaveText('Elo 1500');
 });

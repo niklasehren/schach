@@ -30,7 +30,8 @@ import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { RotateCcw, TriangleAlert } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { strengthLabel, strengthLevels, strengthOptions } from '../engine/strength';
+import { strengthLabel, strengthOptions } from '../engine/strength';
+import { botMove, botSetting } from '../engine/bot';
 
 const other = (c: Color): Color => (c === 'white' ? 'black' : 'white');
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -112,7 +113,7 @@ export function PlayPage({ active = true }: { active?: boolean }) {
       const started = Date.now();
       let uci: string;
       try {
-        uci = await getEngine().bestMove(chess.current.fen(), 500);
+        uci = await botMove(getEngine(), chess.current.fen(), botSetting(session.setup.elo));
       } catch (e) {
         if (cancelled) return;
         console.warn('Stockfish zieht nicht', e);
@@ -139,7 +140,7 @@ export function PlayPage({ active = true }: { active?: boolean }) {
     try {
       const engine = restartEngine();
       await engine.newGame();
-      await engine.setOptions(strengthOptions(strengthLevels[session.setup.strengthIndex]));
+      await engine.setOptions(strengthOptions(session.setup.elo));
       setEngineCrashed(false);
       refresh();
     } catch (e) {
@@ -167,7 +168,7 @@ export function PlayPage({ active = true }: { active?: boolean }) {
         // Nach einem früheren Absturz gleich eine frische Engine nehmen
         const engine = getEngine().crashed ? restartEngine() : getEngine();
         await engine.newGame();
-        await engine.setOptions(strengthOptions(strengthLevels[setup.strengthIndex]));
+        await engine.setOptions(strengthOptions(setup.elo));
       } catch (e) {
         if (!(e instanceof EngineCrashedError)) throw e;
         // Partie trotzdem zeigen – mit Meldung und „Stockfish neu starten“
@@ -382,7 +383,7 @@ function previewPlayers(setup: GameSetup): Record<Color, Player> {
       black: { name: setup.blackName.trim() || 'Schwarz', isEngine: false },
     };
   }
-  const engine: Player = { name: 'Stockfish', detail: strengthLabel(strengthLevels[setup.strengthIndex]), isEngine: true };
+  const engine: Player = { name: 'Stockfish', detail: strengthLabel(setup.elo), isEngine: true };
   const me: Player = { name: 'Du', isEngine: false };
   return setup.colorChoice === 'black' ? { white: engine, black: me } : { white: me, black: engine };
 }

@@ -190,9 +190,45 @@ export class Engine {
     });
   }
 
+  /**
+   * Mehrere Kandidatenzüge (MultiPV) bis zur Suchtiefe depth, beste zuerst. Bewertung aus Sicht der Seite am Zug
+   * (nicht umgerechnet). Danach steht MultiPV wieder auf 1.
+   */
+  candidates(fen: string, depth: number, multipv: number): Promise<Candidate[]> {
+    return this.enqueue(async () => {
+      await this.ready;
+      const byRank = new Map<number, Candidate>();
+      await this.request(
+        [`setoption name MultiPV value ${multipv}`, `position fen ${fen}`, `go depth ${depth}`],
+        (l) => l.startsWith('bestmove'),
+        (line) => {
+          const c = parseCandidate(line);
+          if (c) byRank.set(c.rank, c);
+        },
+      );
+      await this.request(['setoption name MultiPV value 1', 'isready'], (l) => l === 'readyok');
+      return [...byRank.values()].sort((a, b) => a.rank - b.rank);
+    });
+  }
+
   terminate() {
     this.transport.terminate();
   }
+}
+
+/** Kandidatenzug aus einer MultiPV-Suche; cp/mate aus Sicht der Seite am Zug */
+export type Candidate = { rank: number; uci: string; cp?: number; mate?: number; depth: number };
+
+/** Liest eine „info … multipv n … score … pv …“-Zeile (ohne Zwischenstände mit Schranken) */
+export function parseCandidate(line: string): Candidate | null {
+  if (!line.startsWith('info ') || !line.includes(' score ') || !line.includes(' pv ')) return null;
+  if (/ (lowerbound|upperbound)/.test(line)) return null;
+  const score = line.match(/ score (cp|mate) (-?\d+)/);
+  const uci = line.split(' pv ')[1].trim().split(/\s+/)[0];
+  if (!score || !uci) return null;
+  const rank = Number(line.match(/ multipv (\d+)/)?.[1] ?? 1);
+  const depth = Number(line.match(/ depth (\d+)/)?.[1] ?? 0);
+  return score[1] === 'cp' ? { rank, uci, cp: Number(score[2]), depth } : { rank, uci, mate: Number(score[2]), depth };
 }
 
 /** Gemeinsame Engine für das Spielen gegen den Computer: wird beim ersten Gebrauch gestartet. */

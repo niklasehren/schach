@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Chess } from 'chess.js';
 import { materialInfo } from '../../src/chess/material';
-import { strengthLabel, strengthLevels, strengthOptions } from '../../src/engine/strength';
+import { eloLevels, strengthLabel } from '../../src/engine/strength';
 import { createSession, defaultSetup, resultText } from '../../src/chess/session';
 
 function play(...moves: string[]) {
@@ -45,12 +45,12 @@ describe('Material', () => {
 });
 
 describe('Spielstärke', () => {
-  it('nutzt Elo-Begrenzung ab 1320, darunter Skill Level', () => {
-    expect(strengthLevels[0]).toEqual({ kind: 'skill', skill: 0 });
-    expect(strengthOptions({ kind: 'elo', elo: 1500 })).toEqual({ 'Skill Level': 20, UCI_LimitStrength: true, UCI_Elo: 1500 });
-    expect(strengthOptions({ kind: 'skill', skill: 3 })).toEqual({ UCI_LimitStrength: false, 'Skill Level': 3 });
-    expect(strengthLabel({ kind: 'skill', skill: 0 })).toBe('Einsteiger 1/4');
-    expect(strengthLevels.every((s) => s.kind === 'skill' || (s.elo >= 1320 && s.elo <= 3190))).toBe(true);
+  it('immer eine Elo: durchgehend 200 bis 3190 in 50er-Schritten', () => {
+    expect(eloLevels[0]).toBe(200);
+    expect(eloLevels.at(-1)).toBe(3190);
+    expect(eloLevels.at(-2)).toBe(3150);
+    expect(eloLevels.slice(0, -1).every((e, i) => i === 0 || e - eloLevels[i - 1] === 50)).toBe(true);
+    expect(strengthLabel(200)).toBe('Elo 200');
   });
 });
 

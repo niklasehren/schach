@@ -1,5 +1,5 @@
 import type { Color } from '@lichess-org/chessground/types';
-import { defaultStrengthIndex, strengthLabel, strengthLevels } from '../engine/strength';
+import { DEFAULT_ELO, eloFromLegacyIndex, nearestElo, strengthLabel } from '../engine/strength';
 import type { GameStatus } from './game';
 
 /** Einstellungen für eine neue Partie */
@@ -7,7 +7,8 @@ export type GameSetup = {
   mode: 'computer' | 'friend';
   /** Gegen Computer: gewünschte Farbe */
   colorChoice: Color | 'random';
-  strengthIndex: number;
+  /** Spielstärke des Computers (Elo, Chess.com-Rapid-Skala, 200–3190) */
+  elo: number;
   /** true, sobald ich die Stärke selbst gewählt habe – vorher gilt die Empfehlung aus meiner Chess.com-Wertung */
   strengthChosen?: boolean;
   /** Gegen Freund: Namen der beiden Spieler */
@@ -20,7 +21,7 @@ export type GameSetup = {
 export const defaultSetup: GameSetup = {
   mode: 'computer',
   colorChoice: 'white',
-  strengthIndex: defaultStrengthIndex,
+  elo: DEFAULT_ELO,
   whiteName: '',
   blackName: '',
   friendMe: 'none',
@@ -52,8 +53,7 @@ export function createSession(setup: GameSetup): Session {
     };
   }
   const me: Color = setup.colorChoice === 'random' ? (Math.random() < 0.5 ? 'white' : 'black') : setup.colorChoice;
-  const strength = strengthLevels[setup.strengthIndex] ?? strengthLevels[defaultStrengthIndex];
-  const engine: Player = { name: 'Stockfish', detail: strengthLabel(strength), isEngine: true };
+  const engine: Player = { name: 'Stockfish', detail: strengthLabel(setup.elo), isEngine: true };
   const human: Player = { name: 'Du', isEngine: false };
   return {
     id: nextId++,
@@ -100,10 +100,17 @@ const STORAGE_KEY = 'schach.setup';
 export function loadSetup(): GameSetup {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? { ...defaultSetup, ...JSON.parse(raw) } : defaultSetup;
+    return raw ? migrateSetup(JSON.parse(raw)) : defaultSetup;
   } catch {
     return defaultSetup;
   }
+}
+
+/** Gespeicherte Einstellungen übernehmen; ältere Fassungen mit Stufen-Index (strengthIndex) werden auf Elo umgestellt */
+export function migrateSetup(raw: Partial<GameSetup> & { strengthIndex?: number }): GameSetup {
+  const { strengthIndex, ...rest } = raw;
+  const elo = typeof rest.elo === 'number' ? nearestElo(rest.elo) : typeof strengthIndex === 'number' ? eloFromLegacyIndex(strengthIndex) : DEFAULT_ELO;
+  return { ...defaultSetup, ...rest, elo };
 }
 
 export function saveSetup(setup: GameSetup) {

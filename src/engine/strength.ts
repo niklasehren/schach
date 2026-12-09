@@ -1,57 +1,46 @@
 /**
- * Spielstärke-Stufen für den Regler. Oberhalb von Elo 1320 nutzt Stockfish die eingebaute
- * Elo-Begrenzung (UCI_Elo, geprüft: Spanne 1320–3190). Darunter gibt es nur den „Skill Level“ 0–20,
- * für den Stockfish keine Elo-Zahl angibt – daher dort nur „Stufe“ ohne Elo.
+ * Spielstärke des Computer-Gegners als Elo auf der Chess.com-Rapid-Skala: durchgehend von 200 bis zur Höchststärke
+ * der Elo-Begrenzung von Stockfish (3190), in 50er-Schritten. Wie eine Elo gespielt wird, steht in bot.ts
+ * (eigene Abschwächung bzw. Stockfish mit UCI_Elo, beides kalibriert, siehe PLAN.md).
  */
-export type Strength = { kind: 'skill'; skill: number } | { kind: 'elo'; elo: number };
+import { botOptions, botSetting } from './bot';
 
-export const strengthLevels: Strength[] = [
-  { kind: 'skill', skill: 0 },
-  { kind: 'skill', skill: 3 },
-  { kind: 'skill', skill: 6 },
-  { kind: 'skill', skill: 9 },
-  ...[1320, 1400, 1500, 1600, 1700, 1800, 1900, 2000, 2200, 2400, 2600, 2800, 3000].map(
-    (elo): Strength => ({ kind: 'elo', elo }),
-  ),
-];
+export const ELO_MIN = 200;
+export const ELO_MAX = 3190;
+export const ELO_STEP = 50;
 
-export const defaultStrengthIndex = strengthLevels.findIndex((s) => s.kind === 'elo' && s.elo === 1500);
+/** Alle wählbaren Stufen: 200, 250, … 3150, 3190 */
+export const eloLevels: number[] = [...Array.from({ length: Math.floor((ELO_MAX - ELO_MIN) / ELO_STEP) + 1 }, (_, i) => ELO_MIN + i * ELO_STEP), ELO_MAX].filter(
+  (e, i, all) => all.indexOf(e) === i,
+);
 
-const skillCount = strengthLevels.filter((s) => s.kind === 'skill').length;
+/** Ohne Empfehlung (vor der ersten Chess.com-Partie) */
+export const DEFAULT_ELO = 800;
+/** Empfehlung ohne Chess.com-Wertung: Einsteiger */
+export const BEGINNER_ELO = 600;
 
-/**
- * Empfohlene Stufe aus der Chess.com-Wertung. Stockfish-Stufen und Chess.com-Wertung sind nicht direkt vergleichbar
- * (Stockfish begrenzt spielt anders als ein Mensch gleicher Zahl), daher eine bewusst vorsichtige, grobe Zuordnung:
- * unter 600 Einsteiger 1/4, unter 900 Einsteiger 2/4, unter 1100 Einsteiger 3/4, unter 1400 Einsteiger 4/4,
- * darüber die nächstniedrigere Elo-Stufe. Ohne Wertung: Einsteiger 2/4.
- */
-export function recommendedStrengthIndex(rating: number | null): number {
-  const skill = (n: number) => strengthLevels.findIndex((l) => l.kind === 'skill' && l.skill === [0, 3, 6, 9][n]);
-  if (rating === null) return skill(1);
-  if (rating < 600) return skill(0);
-  if (rating < 900) return skill(1);
-  if (rating < 1100) return skill(2);
-  if (rating < 1400) return skill(3);
-  let best = strengthLevels.findIndex((l) => l.kind === 'elo');
-  strengthLevels.forEach((l, i) => {
-    if (l.kind === 'elo' && l.elo <= rating) best = i;
-  });
-  return best;
+/** Nächstgelegene wählbare Stufe */
+export function nearestElo(elo: number): number {
+  return eloLevels.reduce((best, e) => (Math.abs(e - elo) < Math.abs(best - elo) ? e : best), eloLevels[0]);
 }
 
-export function strengthLabel(s: Strength): string {
-  if (s.kind === 'elo') return `Elo ${s.elo}`;
-  const step = strengthLevels.findIndex((l) => l.kind === 'skill' && l.skill === s.skill) + 1;
-  return `Einsteiger ${step}/${skillCount}`;
+/** Empfohlene Stärke aus der Chess.com-Rapid-Wertung: dieselbe Zahl (die Skala ist darauf kalibriert), ohne Wertung 600 */
+export function recommendedElo(rating: number | null): number {
+  return rating === null ? BEGINNER_ELO : nearestElo(rating);
 }
 
-export function strengthHint(s: Strength): string {
-  return s.kind === 'elo' ? 'Stockfish begrenzt auf diese Elo-Zahl' : `unter Elo 1320 · Stockfish Skill Level ${s.skill}`;
+export const strengthLabel = (elo: number) => `Elo ${elo}`;
+
+export function strengthHint(elo: number): string {
+  const s = botSetting(elo);
+  return s.kind === 'own' ? 'eigene Abschwächung, an menschlichen Partien kalibriert' : `Stockfish mit Elo-Begrenzung (intern ${s.uciElo})`;
 }
 
-/** UCI-Einstellungen für die gewählte Stärke */
-export function strengthOptions(s: Strength): Record<string, string | number | boolean> {
-  return s.kind === 'elo'
-    ? { 'Skill Level': 20, UCI_LimitStrength: true, UCI_Elo: s.elo }
-    : { UCI_LimitStrength: false, 'Skill Level': s.skill };
+/** UCI-Einstellungen der Spiel-Engine für diese Elo */
+export const strengthOptions = (elo: number) => botOptions(botSetting(elo));
+
+/** Bis ins Dezember 2026 gab es 17 feste Stufen (Index): Einsteiger 1/4–4/4, dann Elo 1320 … 3000 */
+const LEGACY = [400, 700, 950, 1200, 1320, 1400, 1500, 1600, 1700, 1800, 1900, 2000, 2200, 2400, 2600, 2800, 3000];
+export function eloFromLegacyIndex(index: number): number {
+  return nearestElo(LEGACY[Math.max(0, Math.min(LEGACY.length - 1, Math.round(index)))]);
 }

@@ -1,7 +1,7 @@
 import type { Color } from '@lichess-org/chessground/types';
 import type { GameSetup } from '../chess/session';
 import { useEffect } from 'react';
-import { recommendedStrengthIndex, strengthHint, strengthLabel, strengthLevels } from '../engine/strength';
+import { eloLevels, nearestElo, recommendedElo, strengthHint, strengthLabel } from '../engine/strength';
 import { db } from '../db/schema';
 import { useLive } from '../db/useLive';
 import { ColorSwatch } from './PlayerBar';
@@ -33,12 +33,12 @@ export async function myChessComRating(): Promise<number | null> {
 /** Auswahl vor der Partie: Gegner, Farbe, Stärke bzw. Namen */
 export function SetupPanel({ setup, onChange, onStart }: Props) {
   const set = (patch: Partial<GameSetup>) => onChange({ ...setup, ...patch });
-  const strength = strengthLevels[setup.strengthIndex];
+  const elo = nearestElo(setup.elo);
   const rating = useLive(() => myChessComRating(), []);
-  const recommended = rating === undefined ? null : recommendedStrengthIndex(rating);
+  const recommended = rating === undefined ? null : recommendedElo(rating);
   // Solange ich die Stärke nicht selbst gewählt habe, gilt die Empfehlung
   useEffect(() => {
-    if (recommended !== null && !setup.strengthChosen && setup.strengthIndex !== recommended) onChange({ ...setup, strengthIndex: recommended });
+    if (recommended !== null && !setup.strengthChosen && setup.elo !== recommended) onChange({ ...setup, elo: recommended });
   }, [recommended, setup, onChange]);
 
   return (
@@ -90,16 +90,16 @@ export function SetupPanel({ setup, onChange, onStart }: Props) {
               Spielstärke
             </Label>
             <div className="flex flex-col">
-              <span className="strength-label font-heading text-[40px] leading-tight font-normal">{strengthLabel(strength)}</span>
-              <span className="text-[15px] text-muted-foreground">{strengthHint(strength)}</span>
+              <span className="strength-label font-heading text-[40px] leading-tight font-normal">{strengthLabel(elo)}</span>
+              <span className="text-[15px] text-muted-foreground">{strengthHint(elo)}</span>
             </div>
             <Slider
               id="strength"
               min={0}
-              max={strengthLevels.length - 1}
+              max={eloLevels.length - 1}
               step={1}
-              value={[setup.strengthIndex]}
-              onValueChange={(v: number | readonly number[]) => set({ strengthIndex: typeof v === 'number' ? v : v[0], strengthChosen: true })}
+              value={[eloLevels.indexOf(elo)]}
+              onValueChange={(v: number | readonly number[]) => set({ elo: eloLevels[typeof v === 'number' ? v : v[0]], strengthChosen: true })}
               thumbLabel="Spielstärke"
               className="mt-1"
             />
@@ -108,7 +108,7 @@ export function SetupPanel({ setup, onChange, onStart }: Props) {
               <span>stärker</span>
             </div>
             <p className="text-[15px] leading-relaxed text-muted-foreground" data-testid="strength-note">
-              Stockfish-Elo ist nicht mit {rating !== null ? 'deiner' : 'einer'} Chess.com-Wertung vergleichbar.
+              Elo wie bei Chess.com (Rapid), an echten Partien kalibriert – ungefähr, nicht auf den Punkt genau.
               {recommended !== null && (
                 <>
                   {' '}
@@ -117,12 +117,12 @@ export function SetupPanel({ setup, onChange, onStart }: Props) {
                     type="button"
                     variant="link"
                     className="inline h-auto p-0 align-baseline text-[length:inherit] font-semibold"
-                    onClick={() => set({ strengthIndex: recommended, strengthChosen: true })}
+                    onClick={() => set({ elo: recommended, strengthChosen: true })}
                     data-testid="strength-recommended"
                   >
-                    {strengthLabel(strengthLevels[recommended])}
+                    {strengthLabel(recommended)}
                   </Button>
-                  {setup.strengthIndex === recommended ? ' (gewählt).' : '.'}
+                  {elo === recommended ? ' (gewählt).' : '.'}
                 </>
               )}
             </p>

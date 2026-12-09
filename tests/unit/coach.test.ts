@@ -102,15 +102,13 @@ describe('Wertung: Grafikpunkte und Datumsmarken', () => {
 });
 
 describe('Empfohlene Spielstärke aus der Chess.com-Wertung', () => {
-  it('ca. 350 → Einsteiger 1/4, nicht Elo 1500', async () => {
-    const { recommendedStrengthIndex, strengthLabel, strengthLevels } = await import('../../src/engine/strength');
-    const label = (r: number | null) => strengthLabel(strengthLevels[recommendedStrengthIndex(r)]);
-    expect(label(350)).toBe('Einsteiger 1/4');
-    expect(label(750)).toBe('Einsteiger 2/4');
-    expect(label(1000)).toBe('Einsteiger 3/4');
-    expect(label(1300)).toBe('Einsteiger 4/4');
-    expect(label(1450)).toBe('Elo 1400');
-    expect(label(1800)).toBe('Elo 1800');
-    expect(label(null)).toBe('Einsteiger 2/4');
+  it('dieselbe Elo wie die Chess.com-Rapid-Wertung (auf 50 gerundet), ohne Wertung 600', async () => {
+    const { recommendedElo } = await import('../../src/engine/strength');
+    expect(recommendedElo(350)).toBe(350);
+    expect(recommendedElo(733)).toBe(750);
+    expect(recommendedElo(120)).toBe(200);
+    expect(recommendedElo(1800)).toBe(1800);
+    expect(recommendedElo(3400)).toBe(3190);
+    expect(recommendedElo(null)).toBe(600);
   });
 });
