@@ -85,15 +85,18 @@ describe('Entscheidender Fehler', () => {
   });
 });
 
-describe('Genauigkeit (Lichess-Formel)', () => {
-  it('Gewinnchance und Zug-Genauigkeit wie bei Lichess', () => {
+describe('Genauigkeit (an Chess.com angeglichen, Block E2)', () => {
+  it('Gewinnchance wie bei Lichess, Zug-Genauigkeit mit Steilheit 0,10 ohne Bonus', () => {
     expect(winPercentFromCp(0)).toBe(50);
     expect(winPercentFromCp(5000)).toBeCloseTo(winPercentFromCp(1000), 10);
     expect(winPercentFromCp(100)).toBeCloseTo(59.1, 1);
     expect(moveAccuracy(50, 50)).toBe(100);
     expect(moveAccuracy(50, 60)).toBe(100);
-    // 103,1668 · e^(−0,04354 · 10) − 3,1669 + 1 = 64,58
-    expect(moveAccuracy(60, 50)).toBeCloseTo(64.58, 2);
+    // 103,1668 · e^(−0,10 · 10) − 3,1669 = 34,79 (Lichess: 64,58)
+    expect(moveAccuracy(60, 50)).toBeCloseTo(34.79, 2);
+    // Kleinste Verluste bleiben nahe 100, ohne über 100 zu kommen
+    expect(moveAccuracy(50, 49.9)).toBeLessThan(100);
+    expect(moveAccuracy(50, 49.9)).toBeGreaterThan(98.9);
     expect(moveAccuracy(100, 0)).toBe(0);
   });
 
@@ -107,6 +110,29 @@ describe('Genauigkeit (Lichess-Formel)', () => {
     const acc = gameAccuracy(blunder)!;
     expect(acc.white!).toBeLessThan(80);
     expect(acc.black!).toBeCloseTo(100, 5);
+  });
+
+  it('80 % einfaches + 20 % harmonisches Mittel', () => {
+    // Weiß: ein Zug ohne Verlust (100) und ein Zug mit 10 Punkten Verlust (34,79); Schwarz verliert nichts
+    const acc = gameAccuracy([{ cp: 0 }, { cp: 0 }, { cp: 0 }, { cp: -1000 }])!;
+    const w = [winPercentFromCp(0), winPercentFromCp(0), winPercentFromCp(0), winPercentFromCp(-1000)];
+    const second = moveAccuracy(w[2], w[3]);
+    const plain = (100 + second) / 2;
+    const harmonic = 2 / (1 / 100 + 1 / Math.max(1, second));
+    expect(acc.white!).toBeCloseTo(0.8 * plain + 0.2 * harmonic, 6);
+    expect(acc.black).toBe(100);
+  });
+
+  it('ein Patzer in einer kurzen, sonst fehlerfreien Partie zählt weniger als bei Lichess; langsames Abrutschen mehr', () => {
+    // 17 Züge je Seite fehlerfrei bei +6, dann gibt Weiß alles her (wie die Messung: Chess.com 86, Lichess-Formel 43)
+    const good = Array.from({ length: 34 }, () => ({ cp: 600 }));
+    const blunder = gameAccuracy([...good, { cp: -550 }])!;
+    expect(blunder.white!).toBeGreaterThan(75);
+    // Schwarz rutscht in 12 Zügen gleichmäßig von 0 auf −10 ab (je Zug knapp 4 Punkte Gewinnchance), ohne einen großen Fehler;
+    // Lichess-Formel: ≈ 84
+    const drift = gameAccuracy(Array.from({ length: 25 }, (_, i) => ({ cp: Math.floor(i / 2) * 85 })))!;
+    expect(drift.black!).toBeLessThan(72);
+    expect(drift.white).toBe(100);
   });
 
   it('Matt zählt wie ±1000; fehlende Bewertung → nicht berechenbar', () => {

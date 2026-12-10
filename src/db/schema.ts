@@ -166,7 +166,7 @@ export type AnalysisRecord = {
   ms: number;
   /** Version der gespeicherten Fehlerarten (zum Nachtragen) */
   errorTypesVersion?: number;
-  /** Genauigkeit beider Spieler (0–100, Lichess-Formel) */
+  /** Genauigkeit beider Spieler (0–100, src/stats/accuracy.ts) */
   accuracy?: { white: number | null; black: number | null };
   /** Eröffnung aus dem Eröffnungsbuch; null = schon der erste Zug nicht im Buch */
   opening?: { name: string; eco: string; bookPlies: number } | null;

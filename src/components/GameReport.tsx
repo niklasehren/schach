@@ -133,9 +133,9 @@ export function GameReport({
         <summary className="cursor-pointer">Wie wird das berechnet?</summary>
         <div className="mt-2 flex flex-col gap-2">
           <p>
-            <strong>Genauigkeit</strong> (Formel von Lichess, offen): Jede Stellung wird in eine Gewinnchance (0–100 %) umgerechnet. Pro Zug zählt, wie viel Gewinnchance
-            verloren geht: Genauigkeit des Zugs = 103,17 · e<sup>−0,0435 · Verlust</sup> − 2,17 (höchstens 100). Die Partie-Genauigkeit ist der Mittelwert aus einem nach Spannung der Stellung
-            gewichteten und einem harmonischen Mittel – einzelne grobe Fehler ziehen so stärker nach unten.
+            <strong>Genauigkeit</strong> (eigene Formel, an Chess.com angeglichen): Jede Stellung wird in eine Gewinnchance (0–100 %) umgerechnet, wie bei Lichess. Pro Zug zählt, wie viel Gewinnchance
+            verloren geht: Genauigkeit des Zugs = 103,17 · e<sup>−0,10 · Verlust</sup> − 3,17 (höchstens 100). Die Partie-Genauigkeit ist zu 80 % der einfache Mittelwert aller Züge und zu 20 %
+            das harmonische Mittel – grobe Fehler ziehen so zusätzlich nach unten. Die Werte sind so gewählt, dass sie an eigenen Partien möglichst nahe an Chess.com liegen (im Mittel etwa ±6 Punkte).
           </p>
           <p>
             <strong>Kategorien</strong> (eigene Regeln, Chess.com legt seine nicht offen; Verlust in Prozentpunkten Gewinnchance):

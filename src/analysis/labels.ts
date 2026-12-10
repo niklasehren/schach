@@ -21,8 +21,8 @@ import { loadOpeningBook, openingInfo, type OpeningBook } from './openingBook';
 
 export type { MoveLabel };
 
-/** Fassung der Regeln; ältere Analysen werden nachgetragen */
-export const LABELS_VERSION = 1;
+/** Fassung der Regeln; ältere Analysen werden nachgetragen (2: Genauigkeit nach der angepassten Formel, Block E2) */
+export const LABELS_VERSION = 2;
 
 export const LABEL_ORDER: MoveLabel[] = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'mistake', 'blunder', 'miss'];
 

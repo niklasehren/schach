@@ -104,7 +104,7 @@ export const errorsPerGame = (gs: GameFact[]): Stat => {
   const a = gs.filter((g) => g.analysed);
   return { value: avg(a.map((g) => g.errors.length)), n: a.length };
 };
-/** Durchschnittliche Genauigkeit (Lichess-Formel) */
+/** Durchschnittliche Genauigkeit (src/stats/accuracy.ts) */
 export const accuracyOf = (gs: GameFact[]): Stat => {
   const a = gs.filter((g) => g.accuracy !== null);
   return { value: avg(a.map((g) => g.accuracy!)), n: a.length };

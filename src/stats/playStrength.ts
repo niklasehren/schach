@@ -2,7 +2,7 @@
  * Spielstärke aus den letzten analysierten Partien: Die mittlere Genauigkeit wird mit der Genauigkeit verglichen, die
  * Menschen einer bestimmten Chess.com-Wertung (Rapid) im Schnitt erreichen. Kurve aus 1280 Lichess-Partien, gemessen wie
  * die Analyse der App (scripts/calibrate/strength-fit.mjs → strengthCurve.json).
- * Eine einzelne Partie sagt dafür zu wenig (Genauigkeit streut je Partie um rund ±12 Punkte ≈ ±1200 Elo); deshalb erst
+ * Eine einzelne Partie sagt dafür zu wenig (Genauigkeit streut je Partie um rund ±10 Punkte ≈ ±1700 Elo); deshalb erst
  * ab 10 Partien, mit Angabe der Ungenauigkeit (eine Standardabweichung: in etwa 2 von 3 Fällen liegt der Wert im Bereich).
  */
 import type { AnalysisRecord, GameRecord } from '../db/schema';

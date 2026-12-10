@@ -128,7 +128,7 @@ export function StatsPage() {
           <ProgressSection games={games} />
           <ClassSection games={games} />
           <p className="border-t pt-4 text-[15px] text-muted-foreground">
-            Ein Urteil gibt es erst ab {MIN_GAMES} Partien je Gruppe. Genauigkeit nach der Lichess-Formel; Eröffnungen aus der freien Liste von Lichess (CC0).
+            Ein Urteil gibt es erst ab {MIN_GAMES} Partien je Gruppe. Genauigkeit an Chess.com angeglichen (Erklärung im Partiebericht); Eröffnungen aus der freien Liste von Lichess (CC0).
           </p>
         </>
       )}
@@ -467,7 +467,7 @@ function ProgressSection({ games }: { games: GameFact[] }) {
   const weeks = weekly(games);
   const rows = weeks.map((w, i) => ({ ...w, x: i, label: formatDate(w.week).slice(0, 6) }));
   return (
-    <Detail id="fortschritt" title="Fortschritt" description="Je Kalenderwoche (ab Montag): Patzer pro Partie und Genauigkeit nach der Lichess-Formel. Wochen ohne Partien fehlen.">
+    <Detail id="fortschritt" title="Fortschritt" description="Je Kalenderwoche (ab Montag): Patzer pro Partie und Genauigkeit. Wochen ohne Partien fehlen.">
       {rows.length < 2 ? (
         <p className="text-muted-foreground">Erst {rows.length === 1 ? 'eine Woche' : 'keine Woche'} mit analysierten Partien – der Verlauf erscheint ab der zweiten.</p>
       ) : (
