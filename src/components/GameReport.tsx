@@ -1,26 +1,18 @@
 import type { AnalysisRecord, GameRecord, Side } from '../db/schema';
-import { keyMoments, LABEL_ORDER, LABEL_TEXT, labelCounts, type MoveLabel } from '../analysis/labels';
+import { keyMoments, LABEL_TEXT, labelCounts, REVIEW_ORDER, type MoveLabel } from '../analysis/labels';
+import { MoveLabelIcon } from './MoveLabelIcon';
 import { Button } from '@/components/ui/button';
+import { Play } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-/** Farbe je Kategorie (Punkte in der Tabelle) */
-const labelDot: Record<MoveLabel, string> = {
-  brilliant: 'bg-brass',
-  great: 'bg-chart-1',
-  best: 'bg-win',
-  excellent: 'bg-win/70',
-  good: 'bg-win/40',
-  book: 'bg-muted-foreground/60',
-  inaccuracy: 'bg-inaccuracy',
-  mistake: 'bg-mistake',
-  blunder: 'bg-blunder',
-  miss: 'bg-mistake/60',
-};
+/** Bezeichnung in der Übersicht (kürzer als im Kommentar) */
+const reviewText = (l: MoveLabel) => (l === 'miss' ? 'Verpasst' : LABEL_TEXT[l]);
 
 const pct = (x: number | null | undefined) => (x === null || x === undefined ? '–' : x.toFixed(1).replace('.', ','));
 
 /**
- * Bericht einer analysierten Partie: Genauigkeit beider Spieler, Anzahl je Zug-Kategorie, Eröffnung.
+ * Übersicht einer analysierten Partie: beide Spieler mit Genauigkeit, Anzahl je Zug-Kategorie (mit Symbol),
+ * Start der Zug-für-Zug-Analyse, Schlüsselmomente, Eröffnung. Keine Elo pro Partie (eine Partie sagt dafür zu wenig).
  * Erscheint, sobald die Kategorien berechnet sind (neue Analysen sofort, ältere werden im Hintergrund nachgetragen).
  */
 export function GameReport({
@@ -29,6 +21,7 @@ export function GameReport({
   moveText,
   current,
   onPick,
+  onStart,
 }: {
   game: GameRecord;
   analysis: AnalysisRecord;
@@ -38,54 +31,74 @@ export function GameReport({
   current: number;
   /** Zu einem Halbzug springen */
   onPick: (ply: number) => void;
+  /** Zug-für-Zug-Analyse starten */
+  onStart: () => void;
 }) {
   if (!analysis.sides || !analysis.labelsVersion) {
     return <p className="text-muted-foreground" data-testid="report-pending">Der Bericht wird gerade berechnet …</p>;
   }
   const sides: Side[] = ['white', 'black'];
   const counts = { white: labelCounts(analysis.sides.white), black: labelCounts(analysis.sides.black) };
-  const name = (s: Side) => (game.myColor === s ? 'Du' : game[s].name);
   const moments = keyMoments(analysis.sides);
   const pts = (x: number) => Math.round(x);
+  const grid = 'grid grid-cols-[minmax(0,1fr)_4.5rem_1.75rem_4.5rem] items-center gap-x-2';
   return (
     <div className="flex flex-col gap-5" data-testid="game-report">
-      <table className="w-full border-collapse text-[15px] tabular-nums">
-        <thead>
-          <tr className="text-muted-foreground">
-            <th className="py-1 text-left font-normal" />
-            {sides.map((s) => (
-              <th key={s} className="max-w-[9rem] truncate py-1 text-right font-semibold text-foreground" scope="col">
-                {name(s)}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          <tr className="border-b">
-            <th scope="row" className="py-2 text-left font-normal">
-              Genauigkeit
-            </th>
-            {sides.map((s) => (
-              <td key={s} className="py-2 text-right font-heading text-2xl" data-testid={`accuracy-${s}`}>
-                {pct(analysis.accuracy?.[s])}
-              </td>
-            ))}
-          </tr>
-          {LABEL_ORDER.map((l) => (
-            <tr key={l} className={cn(counts.white[l] + counts.black[l] === 0 && 'text-muted-foreground')} data-testid={`report-${l}`}>
-              <th scope="row" className="flex items-center gap-2 py-1 text-left font-normal">
-                <span className={cn('size-2 shrink-0 rounded-full', labelDot[l])} aria-hidden />
-                {LABEL_TEXT[l]}
-              </th>
-              {sides.map((s) => (
-                <td key={s} className="py-1 text-right">
-                  {counts[s][l]}
-                </td>
-              ))}
-            </tr>
+      <div className="flex flex-col gap-2">
+        <div className={grid}>
+          <span />
+          {sides.map((s, i) => (
+            <div key={s} className={cn('flex min-w-0 flex-col items-center gap-1 text-center', i === 1 && 'col-start-4')} data-testid={`report-player-${s}`}>
+              <span
+                className={cn(
+                  'size-7 rounded-full border-2',
+                  s === 'white' ? 'border-foreground/40 bg-[#f4f1ea]' : 'border-foreground/40 bg-[#1c1f1b]',
+                  game.myColor === s && 'ring-2 ring-brass ring-offset-2 ring-offset-background',
+                )}
+                aria-hidden
+              />
+              <span className="w-full truncate text-sm font-semibold">{game.myColor === s ? 'Du' : game[s].name}</span>
+              {game[s].rating ? <span className="text-xs text-muted-foreground tabular-nums">{game[s].rating}</span> : null}
+            </div>
           ))}
-        </tbody>
-      </table>
+        </div>
+        <div className={grid}>
+          <span className="text-[15px]">Genauigkeit</span>
+          {sides.map((s, i) => (
+            <span
+              key={s}
+              className={cn(
+                'rounded-md border py-1 text-center font-heading text-[28px] leading-tight tabular-nums',
+                i === 1 && 'col-start-4',
+                game.myColor === s ? 'border-brass bg-card' : 'border-transparent bg-muted',
+              )}
+              data-testid={`accuracy-${s}`}
+            >
+              {pct(analysis.accuracy?.[s])}
+            </span>
+          ))}
+        </div>
+      </div>
+      <ul className="m-0 flex list-none flex-col border-y p-0 py-1.5 text-[15px] tabular-nums" aria-label="Züge nach Kategorie">
+        {REVIEW_ORDER.map((l) => (
+          <li key={l} className={cn(grid, 'py-0.5', counts.white[l] + counts.black[l] === 0 && 'text-muted-foreground opacity-60')} data-testid={`report-${l}`}>
+            <span>{reviewText(l)}</span>
+            <span className="text-center font-semibold" data-testid={`report-${l}-white`}>
+              {counts.white[l]}
+            </span>
+            <MoveLabelIcon label={l} className="size-6 justify-self-center" />
+            <span className="text-center font-semibold" data-testid={`report-${l}-black`}>
+              {counts.black[l]}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {/* Bleibt unten in der Spalte sichtbar, auch wenn darunter weitergescrollt wird */}
+      <div className="sticky bottom-0 z-10 -mt-2 border-t bg-background pt-3 pb-1 shadow-[0_-12px_16px_-8px_var(--background)]">
+        <Button size="lg" className="h-12 w-full text-base" onClick={onStart} data-testid="review-start">
+          <Play data-icon="inline-start" /> Partieanalyse starten
+        </Button>
+      </div>
       <div className="flex flex-col gap-1">
         <h3 className="text-[15px] font-semibold">Schlüsselmomente</h3>
         {moments.length === 0 ? (
@@ -103,7 +116,7 @@ export function GameReport({
                   onClick={() => onPick(k.move.ply)}
                   data-testid="key-moment"
                 >
-                  <span className={cn('size-2 shrink-0 rounded-full', labelDot[k.label])} aria-hidden />
+                  <MoveLabelIcon label={k.label} className="size-5" title={false} />
                   <strong className="tabular-nums">{moveText[k.move.ply - 1]}</strong>
                   <span>
                     {LABEL_TEXT[k.label]} {game.myColor === k.side ? 'von dir' : `von ${game[k.side].name}`}

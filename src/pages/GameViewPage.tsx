@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowUpDown, ChevronLeft, Download, Ellipsis, ExternalLink, Flag, NotebookPen } from 'lucide-react';
+import { ArrowLeft, ArrowUpDown, ChevronLeft, ChevronRight, Download, Ellipsis, ExternalLink, Eye, Flag, NotebookPen, RotateCcw, Star } from 'lucide-react';
 import { ResultMark } from '../components/GameRow';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -9,10 +9,14 @@ import { cn } from '@/lib/utils';
 import { Chess, type Move } from 'chess.js';
 import type { Config } from '@lichess-org/chessground/config';
 import type { Color, Key } from '@lichess-org/chessground/types';
+import { legalDests } from '../chess/game';
 import type { DrawShape } from '@lichess-org/chessground/draw';
 import { Board } from '../components/Board';
 import { MoveList } from '../components/MoveList';
 import { GameReport } from '../components/GameReport';
+import { labelBoardSvg, MoveLabelIcon } from '../components/MoveLabelIcon';
+import { ReviewMoveStrip } from '../components/ReviewMoveStrip';
+import { GOOD_LABELS, judgeTry, reviewComment, type Perspective, type TryResult } from '../analysis/reviewComment';
 import { NavControls } from '../components/NavControls';
 import { PlayerBar } from '../components/PlayerBar';
 import { materialInfo } from '../chess/material';
@@ -29,7 +33,7 @@ import {
 } from '../chess/format';
 import { getGame } from '../db/games';
 import { downloadFile } from '../db/backup';
-import { db, type AnalysisRecord, type GameRecord, type MoveAnalysis, type MoveClass, type PositionEval, type Side } from '../db/schema';
+import { db, type AnalysisRecord, type GameRecord, type MoveAnalysis, type MoveClass, type MoveLabel, type PositionEval, type Side } from '../db/schema';
 import { playLine } from '../analysis/explain';
 import { pov, povChances, toPercent } from '../analysis/rules';
 import { EvalBar } from '../components/EvalBar';
@@ -101,7 +105,11 @@ function GameView({ game, initialPly }: { game: GameRecord; initialPly: number }
   // Start bei der Grundstellung (vor Zug 1)
   const [ply, setPly] = useState(Math.min(initialPly, parsed?.moves.length ?? 0));
   /** Engine-Variante, die gerade am Brett gezeigt wird (nicht gespielt) */
-  const [variation, setVariation] = useState<{ base: number; moves: Move[]; step: number } | null>(null);
+  const [variation, setVariation] = useState<{ base: number; moves: Move[]; step: number; kind?: 'best' | 'reply' } | null>(null);
+  /** Zug-für-Zug-Analyse („Partieanalyse“): gezeigt wird die Stellung nach Halbzug ply */
+  const [review, setReview] = useState(false);
+  /** „Nochmal“: eigener Versuch in der Stellung vor dem Zug */
+  const [retry, setRetry] = useState<{ status: 'try' | 'checking' | TryResult; tried?: string } | null>(null);
   const analysis = useLive(() => db.analyses.get(game.id).then((a) => a ?? null), [game.id]);
   const done = analysis?.status === 'done' && analysis.sides ? analysis : null;
   // Markiert werden meine Züge; bei „Gegen Freund“ (keine eigene Farbe) die beider Seiten
@@ -113,7 +121,20 @@ function GameView({ game, initialPly }: { game: GameRecord; initialPly: number }
   const firstError = errors[0];
   const nextError = errors.find((m) => m.ply - 1 > ply);
   const [orientation, setOrientation] = useState<Color>(game.myColor ?? 'white');
-  const [tab, setTab] = useState<Tab>('fehler');
+  // Ohne Sprung zu einer Stellung beginnt die Partie mit der Übersicht (Bericht), sonst bei den Fehlern
+  const [tab, setTab] = useState<Tab>(initialPly > 0 ? 'fehler' : 'bericht');
+  /** Alle Züge beider Seiten nach Halbzug (für Kategorien in der Partieanalyse) */
+  const byPly = useMemo(() => {
+    const out: Record<number, MoveAnalysis> = {};
+    if (done) for (const m of [...done.sides!.white, ...done.sides!.black]) out[m.ply] = m;
+    return out;
+  }, [done]);
+  const reviewMove = review && ply > 0 ? byPly[ply] : undefined;
+  const reviewLabel: MoveLabel | undefined = reviewMove?.label;
+  const startsWhite = parsed?.startFen.split(' ')[1] !== 'b';
+  /** Wer Halbzug ply gezogen hat */
+  const reviewMover: Side = (ply % 2 === 1) === startsWhite ? 'white' : 'black';
+  const isGood = !reviewLabel || GOOD_LABELS.includes(reviewLabel);
 
   /** Markierter Zug, dessen Stellung davor gerade gezeigt wird (dort stehen Pfeile und Erklärung) */
   const upcoming = markedMoves.find((m) => m.ply === ply + 1 && m.class);
@@ -123,9 +144,10 @@ function GameView({ game, initialPly }: { game: GameRecord; initialPly: number }
   const goTo = useCallback(
     (p: number) => {
       setVariation(null);
-      setPly(Math.max(0, Math.min(total, p)));
+      setRetry(null);
+      setPly(Math.max(0, Math.min(review ? 1 : 0, total), Math.min(total, p)));
     },
-    [total],
+    [total, review],
   );
   const stepVariation = (to: number) => setVariation((v) => (v ? { ...v, step: Math.max(0, Math.min(v.moves.length, to)) } : v));
 
@@ -138,6 +160,13 @@ function GameView({ game, initialPly }: { game: GameRecord; initialPly: number }
     void analysisQueue.ensurePv(game.id, wanted);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [!!done, errorPositions, game.id]);
+
+  // Partieanalyse: Varianten für „Anzeigen“ (nach dem Zug) und „Bester Zug“ (davor) bei Bedarf nachrechnen
+  useEffect(() => {
+    if (!done || !review || ply < 1 || isGood) return;
+    void analysisQueue.ensurePv(game.id, { [ply - 1]: fens[ply - 1], [ply]: fens[ply] });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!!done, review, ply, isGood, game.id]);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -172,6 +201,25 @@ function GameView({ game, initialPly }: { game: GameRecord; initialPly: number }
       last = variation.step > 0 ? variation.moves[variation.step - 1] : undefined;
       const next = variation.moves[variation.step];
       if (next) shapes.push({ orig: next.from, dest: next.to, brush: 'good' });
+    } else if (review && retry && ply > 0) {
+      // Nochmal: Stellung vor dem Zug, die ziehende Seite ist dran; ein falscher Versuch bleibt als roter Pfeil stehen
+      fen = fens[ply - 1];
+      last = ply > 1 ? parsed!.moves[ply - 2] : undefined;
+      if (retry.tried) shapes.push({ orig: retry.tried.slice(0, 2) as Key, dest: retry.tried.slice(2, 4) as Key, brush: 'bad' });
+      if (retry.status === 'right' && reviewMove?.best) shapes.push({ orig: reviewMove.best.slice(0, 2) as Key, dest: reviewMove.best.slice(2, 4) as Key, brush: 'good' });
+    } else if (review) {
+      // Partieanalyse: Stellung nach dem Zug, Symbol auf der gezogenen Figur;
+      // grün = besserer Zug (aus der Stellung davor), rot = stärkste Antwort des Gegners (was jetzt droht)
+      fen = fens[ply] ?? new Chess().fen();
+      last = ply > 0 ? parsed!.moves[ply - 1] : undefined;
+      if (reviewMove && reviewLabel) {
+        if (!isGood && reviewMove.best && reviewMove.best !== reviewMove.uci)
+          shapes.push({ orig: reviewMove.best.slice(0, 2) as Key, dest: reviewMove.best.slice(2, 4) as Key, brush: 'good' });
+        const reply = done?.evals[ply]?.best;
+        if (['inaccuracy', 'mistake', 'blunder', 'miss'].includes(reviewLabel) && reply)
+          shapes.push({ orig: reply.slice(0, 2) as Key, dest: reply.slice(2, 4) as Key, brush: 'bad' });
+        shapes.push({ orig: reviewMove.uci.slice(2, 4) as Key, customSvg: { html: labelBoardSvg(reviewLabel) } });
+      }
     } else {
       fen = fens[ply] ?? new Chess().fen();
       last = ply > 0 ? parsed!.moves[ply - 1] : undefined;
@@ -182,17 +230,18 @@ function GameView({ game, initialPly }: { game: GameRecord; initialPly: number }
       }
     }
     const shown = new Chess(fen);
+    const canTry = !variation && review && retry && (retry.status === 'try' || retry.status === 'wrong');
     return {
       fen: shown.fen(),
       orientation,
       turnColor: shown.turn() === 'w' ? 'white' : 'black',
       lastMove: last ? [last.from as Key, last.to as Key] : undefined,
       check: shown.inCheck() ? (shown.turn() === 'w' ? 'white' : 'black') : false,
-      movable: { color: undefined, dests: new Map() },
+      movable: canTry ? { color: shown.turn() === 'w' ? 'white' : 'black', dests: legalDests(shown) } : { color: undefined, dests: new Map() },
       drawable: { autoShapes: shapes },
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fens, ply, orientation, variation, upcoming?.ply, upcoming?.best]);
+  }, [fens, ply, orientation, variation, upcoming?.ply, upcoming?.best, review, retry, reviewMove, reviewLabel, isGood, done?.evals[ply]?.best]);
 
   if (!parsed) {
     return (
@@ -248,6 +297,175 @@ function GameView({ game, initialPly }: { game: GameRecord; initialPly: number }
 
   const errorCount = errors.length;
   const pickTab = (t: Tab) => setTab(t);
+
+  /** Partieanalyse: Variante am Brett zeigen, ohne den gezeigten Zug zu wechseln */
+  function showReviewLine(kind: 'best' | 'reply') {
+    if (!done || !reviewMove) return;
+    const base = kind === 'best' ? ply - 1 : ply;
+    const pv = done.evals[base]?.pv ?? (kind === 'best' && reviewMove.best ? [reviewMove.best] : done.evals[base]?.best ? [done.evals[base]!.best!] : []);
+    const moves = playLine(fens[base], pv.slice(0, 6));
+    if (moves.length) {
+      setRetry(null);
+      setVariation({ base, moves, step: 1, kind });
+    }
+  }
+
+  /** Nochmal: Versuch prüfen (Engine-Zug, Matt oder höchstens 3 Punkte schlechter) */
+  async function onTry(from: Key, to: Key) {
+    if (!done || !reviewMove || !retry) return;
+    const before = fens[ply - 1];
+    const c = new Chess(before);
+    const piece = c.get(from as never);
+    const promo = piece?.type === 'p' && (to[1] === '8' || to[1] === '1') ? 'q' : undefined;
+    const uci = from + to + (promo ?? '');
+    setRetry({ status: 'checking', tried: undefined });
+    try {
+      const res = await judgeTry(before, uci, reviewMove.best, done.evals[ply - 1]!, (f) => analysisQueue.evaluate(f));
+      setRetry({ status: res, tried: res === 'wrong' ? uci : undefined });
+    } catch {
+      setRetry({ status: 'wrong', tried: uci });
+    }
+  }
+
+  if (review && done) {
+    const perspective: Perspective = !game.myColor ? 'neutral' : game.myColor === reviewMover ? 'me' : 'opp';
+    const comment =
+      reviewMove && reviewLabel
+        ? reviewComment({
+            move: reviewMove,
+            label: reviewLabel,
+            mover: reviewMover,
+            perspective,
+            fenBefore: fens[ply - 1],
+            fenAfter: fens[ply],
+            evalAfter: done.evals[ply],
+            explanation: perspective === 'me' && reviewMove.class ? explainMove(reviewMove, fens, done, parsed.moves[ply - 2]) : null,
+            opening: done.opening?.name,
+          })
+        : null;
+    const stripMoves = parsed.moves.map((m, i) => ({
+      ply: i + 1,
+      number: (i + 1) % 2 === 1 === startsWhite ? moveNumber(i + 1, parsed.startFen).trim() : i === 0 ? moveNumber(1, parsed.startFen).trim() : null,
+      text: toGermanSan(m.san),
+      label: byPly[i + 1]?.label,
+    }));
+    const atEnd = ply >= total;
+    const exitReview = () => {
+      setVariation(null);
+      setRetry(null);
+      setReview(false);
+      setTab('bericht');
+    };
+    const tryText =
+      retry?.status === 'checking'
+        ? 'Wird geprüft …'
+        : retry?.status === 'right'
+          ? 'Richtig! Das ist ein guter Zug.'
+          : retry?.status === 'wrong'
+            ? 'Nicht der beste Zug – noch einmal?'
+            : `Finde einen besseren Zug für ${reviewMover === 'white' ? 'Weiß' : 'Schwarz'}.`;
+    return (
+      <div
+        className={cn(
+          'analysis-layout review-layout grid w-full animate-in grid-cols-1 items-start gap-3 fade-in-0 md:w-auto md:grid-cols-[auto_420px] md:grid-rows-[auto_auto_1fr] md:gap-x-7',
+          "[grid-template-areas:'head'_'bubble'_'board'_'controls'] md:[grid-template-areas:'board_head'_'board_bubble'_'board_controls']",
+          variation && 'in-variation',
+        )}
+        data-testid="review"
+      >
+        <header className="flex items-center gap-2 [grid-area:head] max-md:px-3.5">
+          <Button variant="ghost" size="sm" className="-ml-2 text-muted-foreground" onClick={exitReview} data-testid="review-exit">
+            <ArrowLeft data-icon="inline-start" /> Übersicht
+          </Button>
+          <h2 className="font-heading text-2xl">Partieanalyse</h2>
+        </header>
+
+        <section className="[grid-area:bubble] max-md:px-3.5" aria-live="polite">
+          {variation ? (
+            <VariationCard
+              fen={fens[variation.base]}
+              moves={variation.moves}
+              step={variation.step}
+              onStep={stepVariation}
+              onClose={() => setVariation(null)}
+              title={variation.kind === 'reply' ? 'Antwort des Gegners (Engine)' : 'Bester Zug (Engine)'}
+              subtitle={variation.kind === 'reply' ? 'so geht es nach dem gespielten Zug am besten weiter' : 'nicht gespielt – so wäre es besser weitergegangen'}
+              closeLabel="Zurück zum Zug"
+            />
+          ) : (
+            <div className="relative rounded-xl border bg-card p-3.5 shadow-sm" data-testid="review-bubble">
+              {retry ? (
+                <div className="flex items-center gap-2.5" data-testid="review-try">
+                  <RotateCcw className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+                  <p className="text-base font-semibold" data-testid="review-try-text" data-status={retry.status}>
+                    {tryText}
+                  </p>
+                </div>
+              ) : comment && reviewLabel ? (
+                <>
+                  <div className="flex items-start gap-2.5">
+                    <MoveLabelIcon label={reviewLabel} className="mt-0.5 size-7" />
+                    <p className="flex-1 text-[17px] leading-snug font-semibold" data-testid="review-headline">
+                      {comment.headline}
+                    </p>
+                    <span className="rounded-md bg-muted px-2 py-0.5 text-[15px] font-semibold tabular-nums" data-testid="review-eval">
+                      {done.evals[ply] ? evalLabel(done.evals[ply]!, fens[ply]) : '–'}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-base leading-relaxed" data-testid="review-text">
+                    {comment.sentences.join(' ')}
+                  </p>
+                </>
+              ) : (
+                <p className="text-muted-foreground">Ausgangsstellung</p>
+              )}
+            </div>
+          )}
+        </section>
+
+        <section className="flex flex-col gap-0.5 [grid-area:board] md:gap-1.5">
+          <div className="max-md:px-3.5 md:pl-[calc(var(--evalbar)+10px)]">{bar(other(orientation))}</div>
+          <div className="board-area relative flex max-md:flex-col md:gap-2.5">
+            <EvalBar
+              white={whiteValues[variation ? variation.base : retry ? ply - 1 : ply]}
+              label={(() => {
+                const i = variation ? variation.base : retry ? ply - 1 : ply;
+                return done.evals[i] ? evalLabel(done.evals[i]!, fens[i]) : null;
+              })()}
+              orientation={orientation}
+            />
+            <Board
+              config={config}
+              onMove={(from, to) => void onTry(from, to)}
+              badge={!variation && !retry && reviewMove && reviewLabel ? `${reviewMove.uci.slice(2, 4)}:${reviewLabel}` : undefined}
+            />
+            {variation && (
+              <Badge className="variation-badge pointer-events-none absolute top-2.5 right-2.5 z-10 bg-brass text-brass-foreground max-md:top-8">Variante</Badge>
+            )}
+          </div>
+          <div className="max-md:px-3.5 md:pl-[calc(var(--evalbar)+10px)]">{bar(orientation)}</div>
+        </section>
+
+        <section className="flex flex-col gap-3 [grid-area:controls] max-md:px-3 max-md:pb-2">
+          <ReviewMoveStrip moves={stripMoves} current={ply} onSelect={goTo} />
+          <div className="grid grid-cols-4 gap-2">
+            <Button variant="outline" className="h-14 flex-col gap-0.5 text-sm" onClick={() => { setVariation(null); setRetry({ status: 'try' }); }} disabled={isGood || !!retry} data-testid="review-retry">
+              <RotateCcw className="size-5" /> Nochmal
+            </Button>
+            <Button variant="outline" className="h-14 flex-col gap-0.5 text-sm" onClick={() => showReviewLine('reply')} disabled={isGood || !done.evals[ply]?.best} data-testid="review-show">
+              <Eye className="size-5" /> Anzeigen
+            </Button>
+            <Button variant="outline" className="h-14 flex-col gap-0.5 text-sm" onClick={() => showReviewLine('best')} disabled={isGood || !reviewMove?.best} data-testid="review-best">
+              <Star className="size-5" /> Bester Zug
+            </Button>
+            <Button className="h-14 flex-col gap-0.5 text-sm" onClick={() => (atEnd ? exitReview() : goTo(ply + 1))} data-testid="review-next">
+              <ChevronRight className="size-5" /> {atEnd ? 'Fertig' : 'Nächster'}
+            </Button>
+          </div>
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div className={cn('analysis-layout grid w-full animate-in grid-cols-1 items-start gap-3 fade-in-0 md:w-auto md:grid-cols-[auto_420px] md:gap-7', variation && 'in-variation')}>
@@ -406,7 +624,23 @@ function GameView({ game, initialPly }: { game: GameRecord; initialPly: number }
             )}
           </TabsContent>
           <TabsContent value="bericht" className="flex min-h-0 animate-in flex-col gap-4 overflow-y-auto py-4 pr-1 text-base fade-in-0">
-            {done ? <GameReport game={game} analysis={done} moveText={labels} current={ply} onPick={goTo} /> : <AnalysisBox game={game} analysis={analysis} />}
+            {done ? (
+              <GameReport
+                game={game}
+                analysis={done}
+                moveText={labels}
+                current={ply}
+                onPick={goTo}
+                onStart={() => {
+                  setVariation(null);
+                  setRetry(null);
+                  setReview(true);
+                  setPly(Math.min(1, total));
+                }}
+              />
+            ) : (
+              <AnalysisBox game={game} analysis={analysis} />
+            )}
           </TabsContent>
           <TabsContent value="zuege" className="flex min-h-0 flex-col overflow-y-auto">
             <MoveList moves={parsed.moves.map((m) => m.san)} currentPly={ply} onSelect={goTo} marks={marks} />

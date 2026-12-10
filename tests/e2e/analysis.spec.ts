@@ -26,7 +26,9 @@ test('Schäfermatt wird analysiert: Markierungen, Zusammenfassung, Zum ersten Fe
   await expect(page.getByTestId('game-errors')).toBeVisible();
 
   await page.getByTestId('game-row').click();
-  // Gegen Freund: beide Seiten werden bewertet (Zusammenfassung im Reiter „Fehler“)
+  // Eine Partie öffnet mit der Übersicht (Bericht); Gegen Freund: beide Seiten werden bewertet (Zusammenfassung im Reiter „Fehler“)
+  await expect(page.getByTestId('game-report')).toBeVisible();
+  await page.getByTestId('tab-fehler').click();
   await expect(page.getByTestId('analysis-summary')).toContainText('Ben:');
   await expect(page.getByTestId('analysis-summary')).toContainText('1 Patzer');
   await expect(page.getByTestId('analysis-summary')).toContainText('Matt zugelassen');
@@ -52,8 +54,8 @@ test('Schäfermatt wird analysiert: Markierungen, Zusammenfassung, Zum ersten Fe
   await expect(page.getByTestId('accuracy-white')).toHaveText(/^\d{1,3},\d$/);
   await expect(page.getByTestId('accuracy-black')).toHaveText(/^\d{1,3},\d$/);
   // Sf6 ist der Patzer von Ben (Schwarz); die ersten Züge stehen im Buch
-  await expect(page.getByTestId('report-blunder').locator('td').nth(1)).toHaveText('1');
-  expect(Number(await page.getByTestId('report-book').locator('td').first().innerText())).toBeGreaterThan(0);
+  await expect(page.getByTestId('report-blunder-black')).toHaveText('1');
+  expect(Number(await page.getByTestId('report-book-white').innerText())).toBeGreaterThan(0);
   await expect(page.getByTestId('report-opening')).toContainText('Eröffnung: ');
   await expect(page.getByTestId('report-opening')).not.toContainText('nicht im Eröffnungsbuch');
   // Schlüsselmoment: der Patzer Sf6 von Ben; Klick springt zu diesem Zug
@@ -84,10 +86,9 @@ test('Partie gegen den Computer wird analysiert und bekommt einen Bericht', asyn
   await page.getByRole('link', { name: 'Partien', exact: true }).click();
   await expect(count(page)).toHaveText('Alle Partien analysiert', { timeout: 45000 });
   await page.getByTestId('game-row').click();
-  await page.getByTestId('tab-bericht').click();
   await expect(page.getByTestId('game-report')).toBeVisible();
   await expect(page.getByTestId('accuracy-white')).toHaveText(/^\d{1,3},\d$/);
-  await expect(page.getByTestId('game-report').locator('thead')).toContainText('Du');
+  await expect(page.getByTestId('game-report')).toContainText('Du');
 });
 
 test('Chess.com-Partien: Fortschritt bleibt nach Neuladen, Pause bleibt Pause, Weiter rechnet zu Ende', async ({ page }) => {
@@ -119,6 +120,7 @@ test('Chess.com-Partien: Fortschritt bleibt nach Neuladen, Pause bleibt Pause, W
 
   // Partie, in der ich mit Schwarz verloren habe: nur meine Züge (Schwarz = gerade Halbzüge) sind markiert
   await page.getByTestId('game-row').filter({ hasText: 'Gegner1' }).click();
+  await page.getByTestId('tab-fehler').click();
   await expect(page.getByTestId('analysis-summary')).toContainText('Deine Fehler:');
   await expect(page.getByTestId('analysis-summary')).toContainText('Patzer');
   await page.getByTestId('tab-zuege').click();

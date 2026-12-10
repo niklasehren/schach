@@ -26,6 +26,9 @@ export const LABELS_VERSION = 2;
 
 export const LABEL_ORDER: MoveLabel[] = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'mistake', 'blunder', 'miss'];
 
+/** Reihenfolge in der Übersicht der Partieanalyse (gute Züge, Buch, dann Fehler nach Schwere) */
+export const REVIEW_ORDER: MoveLabel[] = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'mistake', 'miss', 'blunder'];
+
 export const LABEL_TEXT: Record<MoveLabel, string> = {
   brilliant: 'Brillant',
   great: 'Sehr gut',

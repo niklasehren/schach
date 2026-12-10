@@ -20,6 +20,7 @@ async function importZwischenzug(page: Page) {
   // Echte Analyse mit Standardtiefe 16
   await expect(page.getByTestId('analysis-count')).toHaveText('Alle Partien analysiert', { timeout: 90000 });
   await page.getByTestId('game-row').click();
+  await page.getByTestId('tab-fehler').click();
   await expect(page.getByTestId('analysis-summary')).toBeVisible();
 }
 

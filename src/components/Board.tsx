@@ -8,13 +8,15 @@ import type { Key } from '@lichess-org/chessground/types';
 type Props = {
   config: Config;
   onMove: (from: Key, to: Key) => void;
+  /** Kategorie-Symbol auf einem Feld, als Attribut für Tests („e7:blunder“) */
+  badge?: string;
 };
 
 /**
  * Hülle um das Lichess-Brett (chessground). Das Brett selbst kennt keine Regeln;
  * es bekommt von außen Stellung und erlaubte Züge und meldet gezogene Züge zurück.
  */
-export function Board({ config, onMove }: Props) {
+export function Board({ config, onMove, badge }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const api = useRef<Api | null>(null);
   const onMoveRef = useRef(onMove);
@@ -64,12 +66,15 @@ export function Board({ config, onMove }: Props) {
   }, [config]);
 
   // Pfeile zusätzlich als Attribut, damit Tests und Screenreader-Hilfen sie lesen können
-  const arrows = (config.drawable?.autoShapes ?? []).map((sh) => `${sh.brush}:${sh.orig}${sh.dest ?? ''}`).join(',');
+  const arrows = (config.drawable?.autoShapes ?? [])
+    .filter((sh) => !sh.customSvg)
+    .map((sh) => `${sh.brush}:${sh.orig}${sh.dest ?? ''}`)
+    .join(',');
   const marked = [...(config.highlight?.custom?.entries() ?? [])].map(([k, c]) => `${c}:${k}`).join(',');
   const last = config.lastMove?.join('');
   return (
     <div className="board-frame">
-      <div ref={el} className="board" data-testid="board" data-arrows={arrows || undefined} data-marked={marked || undefined} data-last-move={last || undefined} />
+      <div ref={el} className="board" data-testid="board" data-arrows={arrows || undefined} data-marked={marked || undefined} data-last-move={last || undefined} data-badge={badge} />
     </div>
   );
 }

@@ -378,6 +378,20 @@ An denselben 59 Partien wurden Varianten geprüft (Steilheit k der Zug-Genauigke
 - **Folgen:** `LABELS_VERSION` 2 → gespeicherte Genauigkeiten werden im Hintergrund neu berechnet. Spielstärke-Kurve neu gemessen (s. 4e). Die Bot-Kalibrierung vergleicht Genauigkeiten und wird in Block F mit der neuen Formel neu vermessen.
 - Texte in der App sprechen nicht mehr von der „Lichess-Formel“, sondern von einer an Chess.com angeglichenen Formel (±6 Punkte im Mittel).
 
+## 4f. Partieanalyse Zug für Zug (Block G, Stand 10.12.2026)
+
+Aufbau wie ein „Game Review“, im Klubhaus-Design (keine fremden Logos, Figuren oder Farben). Eine analysierte Partie öffnet jetzt mit dem Reiter **„Bericht“**; aus der Fehlerliste (Sprung zu einem Halbzug) weiter mit „Fehler“.
+- **Übersicht** (`src/components/GameReport.tsx`): beide Spieler mit Farbstein, Name, Wertung; Genauigkeit groß, eigene Seite mit Messing-Rahmen. Darunter die Kategorien in fester Reihenfolge (`REVIEW_ORDER` in `labels.ts`): Brillant, Sehr gut, Bester Zug, Ausgezeichnet, Gut, Buch, Ungenauigkeit, Fehler, Verpasst, Patzer, je Seite die Anzahl (0 gedämpft). Knopf **„Partieanalyse starten“** bleibt am Mac unten sichtbar (klebt am Rand der Seitenspalte), darunter Schlüsselmomente und Eröffnung. Keine Elo pro Partie.
+- **Symbole** (`src/components/MoveLabelIcon.tsx`): runde Plakette mit Zeichen, Bedeutung nie nur über die Farbe: !! Brillant (Messing), ! Sehr gut (dunkles Waldgrün), ★ Bester Zug (Waldgrün), ✓ Ausgezeichnet (hellgrün), Daumen Gut (Grau), Buch (Papierbraun), ?! Ungenauigkeit (Blau), ? Fehler (Orange), ✕ Verpasst (Pflaume), ?? Patzer (Rot). Feste Farben in hell und dunkel; geprüft: Zeichen auf Plakette Kontrast ≥ 4,5, Paare, die sich bei Farbschwäche ähneln, haben verschiedene Zeichen. Dieselbe SVG für Liste, Zugleiste und Brett.
+- **Zug für Zug** (`src/pages/GameViewPage.tsx`, Zustand `review`):
+  - **Kommentar-Blase** über dem Brett: Symbol, „Df1 ist ein Patzer“, Bewertung als Zahl (Sicht Weiß), dazu höchstens zwei kurze Sätze aus `src/analysis/reviewComment.ts`. Eigene schlechte Züge: erster Satz der bestehenden Erklärung plus Änderung der Gewinnchance. Züge des Gegners und neutrale Ansicht („Gegen Freund“): nur belegte Fakten (Matt zugelassen/übersehen, Material laut Engine-Variante ≥ 1 Bauer, besserer Zug). Gute Züge: feste Sätze je Kategorie.
+  - **Brett:** Stellung nach dem Zug, Plakette oben rechts auf dem Zielfeld (chessground `customSvg`), grüner Pfeil = besserer Zug, roter Pfeil = stärkste Antwort (bei Ungenauigkeit, Fehler, Patzer, Verpasst), Bewertungsbalken.
+  - **Zugleiste** unten (`src/components/ReviewMoveStrip.tsx`): waagerecht scrollbar, Symbole an den Zügen, aktueller Zug in der Mitte, ‹ › und Pfeiltasten.
+  - **Knöpfe:** *Nochmal* (Stellung davor, selbst ziehen; richtig = Engine-Zug oder höchstens 3 Punkte Verlust wie bei den Puzzles, `judgeTry`), *Anzeigen* (Antwort des Gegners als Variante), *Bester Zug* (bessere Fortsetzung als Variante), *Nächster* (am Ende „Fertig“ → Übersicht). Bei guten Zügen (Brillant, Sehr gut, Bester Zug, Buch) sind die ersten drei aus. „Übersicht“ führt zurück; die Reiter Fehler, Züge, Verlauf bleiben.
+- Der Startknopf nutzt die Hauptfarbe der App (Messing) statt Waldgrün, damit er wie alle anderen Hauptknöpfe aussieht.
+
+Tests: `tests/unit/reviewComment.test.ts` (Sätze je Kategorie, eigene/gegnerische/neutrale Sicht, keine Aussage ohne Beleg, Prüfung bei „Nochmal“), `tests/e2e/review.spec.ts` (Mac und Handy: Zählungen und Reihenfolge, Blase, Plakette am Brett, Pfeile, Nochmal falsch → richtig, Anzeigen, Bester Zug, Zugleiste, Pfeiltasten, zurück zur Übersicht; Bildschirmfotos).
+
 ## 5. Datenmodell (IndexedDB)
 
 Von Anfang an so angelegt, dass es später zu Supabase passt (eindeutige IDs, Zeitstempel, Feld für Benutzer).
