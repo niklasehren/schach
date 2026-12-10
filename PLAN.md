@@ -360,6 +360,16 @@ Jede analysierte Partie (Chess.com, gegen den Computer, gegen Freunde, Brett) be
 - **Schlüsselmomente (Block D):** bis zu 2 gute Züge (Brillant, Sehr gut) plus die Fehler mit dem größten Verlust, höchstens 6, anklickbar; Bewertungskurve weiter im Reiter „Verlauf“.
 - **Spielstärke aus den letzten Partien (statt Elo pro Partie, Entscheidung 9.12.2026):** Übersicht → „Spielstärke aus deinen Partien“. Mittlere Genauigkeit meiner letzten bis zu 20 analysierten Partien (alle Konten und Quellen, je ≥ 10 eigene Züge), ab 10 Partien. Vergleich mit der Kurve „Chess.com-Rapid-Wertung → mittlere Genauigkeit“ aus 1280 Lichess-Partien (2560 Seiten), gemessen genau wie die App-Analyse (Tiefe 16, ganze Partie; `scripts/calibrate/strength-fit.mjs` → `src/stats/strengthCurve.json`): Genauigkeit ≈ 65,2 + 0,00884 · Elo, also 1 Punkt ≈ 113 Elo. Ungenauigkeit = Streuung der eigenen Genauigkeiten / √n plus ±66 Elo Kurvenfehler; bei 20 Partien typisch ±300–350, bei 10 ±450 (eine Standardabweichung). Pro Partie keine Elo (Genauigkeit einer Partie streut um ±13 Punkte ≈ ±1500 Elo), nur die Genauigkeit. Außerhalb 160–2150: „unter 200“/„über 2150“.
 
+### Genauigkeit gegen Chess.com (Block E1, Stand 10.12.2026)
+
+Anlass: Die Genauigkeit wirkte zu großzügig. Gemessen mit `node scripts/accuracy-compare.mjs <Konto> …`: holt alle Partien der Konten über die öffentliche Chess.com-API, behält die, für die Chess.com eine Genauigkeit liefert (nur von Chess.com ausgewertete Partien), und rechnet sie wie die App (Stockfish 19 lite, Tiefe 16, `gameAccuracy()`); Bericht in `scripts/.cache/accuracy/report.md`.
+
+Ergebnis mit beiden eigenen Konten: 59 von 247 Partien haben eine Chess.com-Genauigkeit (118 Seiten, fast alle Rapid).
+- **Im Mittel kaum höher, im Median schon:** unsere − Chess.com = +1,6 (95-%-Bereich −0,6 … +3,9), Median +4,1; wir liegen bei 66 % der Seiten höher.
+- **Großzügig vor allem bei schwachen Partien:** Chess.com unter 60 → wir +5,2 (+0,8 … +9,5); 60–70 +2,1; 70–80 −0,4; 80–90 −3,7; über 90 +1,3.
+- **Große Streuung je Partie:** mittlere Abweichung 10,4 Punkte, Korrelation nur 0,68. In beide Richtungen bis über 20 Punkte. Beispiel: ein einzelner Patzer in einer kurzen, sonst guten Partie → wir 43, Chess.com 86 (das harmonische Mittel bestraft einen Patzer stark); langsames Abrutschen ohne einzelnen großen Fehler → wir 57, Chess.com 31 (bei uns zählen ruhige Phasen wenig).
+- **Die Rechentiefe erklärt es nicht:** 30 Partien mit Tiefe 20 statt 16 → Abweichung +3,4 statt +3,9, Streuung gleich.
+
 ## 5. Datenmodell (IndexedDB)
 
 Von Anfang an so angelegt, dass es später zu Supabase passt (eindeutige IDs, Zeitstempel, Feld für Benutzer).
