@@ -11,7 +11,9 @@ const num = (x: number) => x.toFixed(1).replace('.', ',');
 /** Spielstärke aus der Genauigkeit der letzten 10–20 analysierten Partien, mit Ungenauigkeit */
 export function StrengthCard({ games, analyses }: { games: GameRecord[]; analyses: Map<string, AnalysisRecord> }) {
   const recent = useMemo(() => recentAccuracies(games, analyses), [games, analyses]);
-  const est = useMemo(() => estimateStrength(recent.map((r) => r.accuracy)), [recent]);
+  const est = useMemo(() => estimateStrength(recent.map((r) => r.strength)), [recent]);
+  // Angezeigt wird die übliche (an Chess.com angeglichene) Genauigkeit; geschätzt wird intern mit der Lichess-Formel
+  const shownMean = recent.length ? recent.reduce((s, r) => s + r.accuracy, 0) / recent.length : 0;
   return (
     <div className="flex flex-col gap-1.5" data-testid="strength-card">
       <span className="flex items-center gap-1 text-[15px] text-foreground">
@@ -24,11 +26,12 @@ export function StrengthCard({ games, analyses }: { games: GameRecord[]; analyse
             <p>
               Die mittlere Genauigkeit deiner letzten bis zu 20 analysierten Partien (alle Konten und Partien in der App) wird mit der Genauigkeit verglichen, die
               Menschen mit einer bestimmten Chess.com-Rapid-Wertung im Schnitt erreichen – gemessen an {CURVE.sides} Spielerseiten aus echten Partien, genauso
-              analysiert wie deine.
+              analysiert wie deine. Für diesen Vergleich rechnet die App die Genauigkeit intern nach der Lichess-Formel, weil sie die Spielstärken deutlicher
+              unterscheidet; angezeigt wird überall die übliche, an Chess.com angeglichene Genauigkeit.
             </p>
             <p className="mt-2">
               Die Spanne ± gibt die Ungenauigkeit an: In etwa 2 von 3 Fällen liegt deine tatsächliche Spielstärke darin. Eine einzelne Partie sagt zu wenig (ihre
-              Genauigkeit schwankt um rund ±{Math.round(CURVE.gameSd)} Punkte), deshalb gibt es pro Partie keine Elo, sondern nur die Genauigkeit. Mehr Partien machen
+              Genauigkeit schwankt um rund ±{Math.round(CURVE.gameSdShown)} Punkte), deshalb gibt es pro Partie keine Elo, sondern nur die Genauigkeit. Mehr Partien machen
               die Schätzung genauer.
             </p>
           </PopoverContent>
@@ -47,7 +50,7 @@ export function StrengthCard({ games, analyses }: { games: GameRecord[]; analyse
             )}
           </span>
           <span className="text-[15px] text-muted-foreground tabular-nums">
-            Elo wie bei Chess.com (Rapid), aus deinen letzten {est.games} Partien, Genauigkeit im Schnitt {num(est.meanAccuracy)} %
+            Elo wie bei Chess.com (Rapid), aus deinen letzten {est.games} Partien, Genauigkeit im Schnitt {num(shownMean)} %
           </span>
         </>
       ) : (

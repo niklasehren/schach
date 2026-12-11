@@ -17,7 +17,8 @@ function backup(accuracies: number[]) {
     });
     analyses.push({
       gameId: id, createdAt: 0, updatedAt: 0, status: 'done', engine: 'test', limit: { depth: 16 },
-      evals: Array.from({ length: 25 }, () => ({ cp: 0, depth: 16 })), myColor: 'white', timeClass: null, baseTime: null,
+      // Weiß verliert je Zug etwas (je niedriger acc, desto mehr), Schwarz gleicht aus – für die Schätzung (Lichess-Formel)
+      evals: Array.from({ length: 25 }, (_, p) => ({ cp: p % 2 ? -(100 - acc) * 2 : 0, depth: 16 })), myColor: 'white', timeClass: null, baseTime: null,
       sides: { white: Array.from({ length: 12 }, (_, k) => mv(2 * k + 1)), black: Array.from({ length: 12 }, (_, k) => mv(2 * k + 2)) },
       summary: { white: { blunders: 0 }, black: { blunders: 0 } }, ms: 0, errorTypesVersion: 1, labelsVersion: 2, alternatives: {},
       accuracy: { white: acc, black: 90 }, opening: null,

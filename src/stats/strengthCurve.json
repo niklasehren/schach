@@ -1,93 +1,94 @@
 {
- "source": "Lichess-Datenbank Rapid Oktober 2026, 80 Partien je 100er-Stufe; Chess.com-Werte über ChessGoals; gemessen wie die App-Analyse (Stockfish 19 Lite, Tiefe 16, ganze Partie)",
- "measured": "2026-12-10",
+ "source": "Lichess-Datenbank Rapid Oktober 2026, 80 Partien je 100er-Stufe; Chess.com-Werte über ChessGoals; gemessen wie die App-Analyse (Stockfish 19 Lite, Tiefe 16, ganze Partie); Genauigkeit nach der Lichess-Formel",
+ "measured": "2026-12-11",
  "sides": 2560,
- "a": 63.34,
- "b": 0.005993,
- "sysElo": 156,
- "gameSd": 10.1,
+ "a": 65.173,
+ "b": 0.008844,
+ "sysElo": 66,
+ "gameSd": 12.9,
+ "gameSdShown": 10.1,
  "min": 164,
  "max": 2151,
  "brackets": [
   [
    164,
-   65.5,
-   12.5
+   67.3,
+   15.9
   ],
   [
    296,
-   65.6,
-   10.6
+   66.3,
+   16.2
   ],
   [
    440,
-   66.1,
-   11.6
+   69.1,
+   15.6
   ],
   [
    567,
-   67.8,
-   11.2
+   72.9,
+   14.1
   ],
   [
    693,
-   65.6,
-   10
+   69.2,
+   14.5
   ],
   [
    826,
-   69.5,
-   11.2
+   73.1,
+   14.4
   ],
   [
    962,
-   69,
-   9.6
+   74.6,
+   12.5
   ],
   [
    1098,
-   69.2,
-   10
+   74.6,
+   12.8
   ],
   [
    1228,
-   69.7,
-   10.5
+   75.6,
+   13
   ],
   [
    1366,
-   70.9,
-   9.4
+   77,
+   12.6
   ],
   [
    1505,
-   72,
-   8.9
+   79.2,
+   11.4
   ],
   [
    1648,
-   70.5,
-   9.8
+   77.8,
+   12.4
   ],
   [
    1773,
-   73.3,
-   8.6
+   80.1,
+   11.4
   ],
   [
    1906,
-   75.3,
-   9
+   82.1,
+   10.5
   ],
   [
    2034,
-   77.4,
-   9.2
+   84.3,
+   9.7
   ],
   [
    2151,
-   77.8,
-   9
+   84.5,
+   9.7
   ]
  ]
 }

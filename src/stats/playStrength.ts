@@ -2,11 +2,13 @@
  * Spielstärke aus den letzten analysierten Partien: Die mittlere Genauigkeit wird mit der Genauigkeit verglichen, die
  * Menschen einer bestimmten Chess.com-Wertung (Rapid) im Schnitt erreichen. Kurve aus 1280 Lichess-Partien, gemessen wie
  * die Analyse der App (scripts/calibrate/strength-fit.mjs → strengthCurve.json).
- * Eine einzelne Partie sagt dafür zu wenig (Genauigkeit streut je Partie um rund ±10 Punkte ≈ ±1700 Elo); deshalb erst
+ * Intern zählt die Genauigkeit nach der Lichess-Formel (lichessGameAccuracy), weil sie die Stufen deutlicher trennt
+ * (Gegenprobe: bei 20 Partien ±385 statt ±455 Elo); angezeigt wird die an Chess.com angeglichene (Entscheidung 10.12.2026).
+ * Eine einzelne Partie sagt dafür zu wenig (Lichess-Genauigkeit streut je Partie um rund ±13 Punkte ≈ ±1500 Elo); deshalb erst
  * ab 10 Partien, mit Angabe der Ungenauigkeit (eine Standardabweichung: in etwa 2 von 3 Fällen liegt der Wert im Bereich).
  */
 import type { AnalysisRecord, GameRecord } from '../db/schema';
-import { gameAccuracy } from './accuracy';
+import { gameAccuracy, lichessGameAccuracy } from './accuracy';
 import CURVE from './strengthCurve.json';
 
 export const STRENGTH_MIN_GAMES = 10;
@@ -30,7 +32,7 @@ export type StrengthEstimate = {
 
 const round = (x: number, step: number) => Math.round(x / step) * step;
 
-/** Schätzung aus den Genauigkeiten (0–100) der letzten Partien; null bei weniger als 10 */
+/** Schätzung aus den Genauigkeiten (0–100, Lichess-Formel) der letzten Partien; null bei weniger als 10 */
 export function estimateStrength(accuracies: number[], curve: Curve = CURVE): StrengthEstimate | null {
   const n = accuracies.length;
   if (n < STRENGTH_MIN_GAMES) return null;
@@ -60,13 +62,20 @@ export function myAccuracy(game: Pick<GameRecord, 'myColor'>, analysis: Analysis
   return acc;
 }
 
-/** Meine letzten (bis zu 20) analysierten Partien – alle Quellen und Konten –, neueste zuerst */
-export function recentAccuracies(games: GameRecord[], analyses: Map<string, AnalysisRecord>): { game: GameRecord; accuracy: number }[] {
-  const out: { game: GameRecord; accuracy: number }[] = [];
+/** Meine Genauigkeit nach der Lichess-Formel (nur für die Schätzung); null wie bei myAccuracy oder ohne vollständige Bewertungen */
+export function myStrengthAccuracy(game: Pick<GameRecord, 'myColor'>, analysis: AnalysisRecord): number | null {
+  if (myAccuracy(game, analysis) === null) return null;
+  return lichessGameAccuracy(analysis.evals)?.[game.myColor!] ?? null;
+}
+
+/** Meine letzten (bis zu 20) analysierten Partien – alle Quellen und Konten –, neueste zuerst; accuracy = angezeigt, strength = Lichess-Formel */
+export function recentAccuracies(games: GameRecord[], analyses: Map<string, AnalysisRecord>): { game: GameRecord; accuracy: number; strength: number }[] {
+  const out: { game: GameRecord; accuracy: number; strength: number }[] = [];
   for (const g of [...games].sort((x, y) => y.date - x.date)) {
     const a = analyses.get(g.id);
     const acc = a ? myAccuracy(g, a) : null;
-    if (acc !== null) out.push({ game: g, accuracy: acc });
+    const strength = a ? myStrengthAccuracy(g, a) : null;
+    if (acc !== null && strength !== null) out.push({ game: g, accuracy: acc, strength });
     if (out.length === STRENGTH_MAX_GAMES) break;
   }
   return out;
