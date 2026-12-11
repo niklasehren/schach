@@ -211,6 +211,29 @@ export class Engine {
     });
   }
 
+  /**
+   * Wie candidates(), aber mit den Kandidaten jeder abgeschlossenen Tiefe (1 … depth) aus derselben Suche – z. B. um zu sehen,
+   * welcher Zug bei nur 1–2 Halbzügen Vorausrechnen am besten aussieht. Bewertung aus Sicht der Seite am Zug.
+   */
+  candidatesByDepth(fen: string, depth: number, multipv: number): Promise<Map<number, Candidate[]>> {
+    return this.enqueue(async () => {
+      await this.ready;
+      const byDepth = new Map<number, Map<number, Candidate>>();
+      await this.request(
+        [`setoption name MultiPV value ${multipv}`, `position fen ${fen}`, `go depth ${depth}`],
+        (l) => l.startsWith('bestmove'),
+        (line) => {
+          const c = parseCandidate(line);
+          if (!c) return;
+          if (!byDepth.has(c.depth)) byDepth.set(c.depth, new Map());
+          byDepth.get(c.depth)!.set(c.rank, c);
+        },
+      );
+      await this.request(['setoption name MultiPV value 1', 'isready'], (l) => l === 'readyok');
+      return new Map([...byDepth.entries()].map(([d, m]) => [d, [...m.values()].sort((a, b) => a.rank - b.rank)]));
+    });
+  }
+
   terminate() {
     this.transport.terminate();
   }

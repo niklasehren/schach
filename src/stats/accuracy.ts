@@ -56,6 +56,41 @@ export function gameAccuracy(evals: (Pick<PositionEval, 'cp' | 'mate'> | null)[]
 }
 
 /**
+ * Genauigkeit nach der ursprünglichen Lichess-Formel (lila: modules/analyse/src/main/AccuracyPercent.scala, Stand 13.11.2026):
+ * Zug 103,1668 · e^(−0,04354 · Verlust) − 3,1669 + 1; Partie = Mittel aus nach Spannung gewichtetem und harmonischem Mittel.
+ * Wird nicht angezeigt, sondern nur intern verwendet, weil sie die Spielstärken deutlicher trennt (Entscheidung 10.12.2026):
+ * für die Spielstärke-Schätzung und für die Bot-Kalibrierung (scripts/calibrate).
+ */
+export function lichessGameAccuracy(evals: (Pick<PositionEval, 'cp' | 'mate'> | null)[]): { white: number | null; black: number | null } | null {
+  if (evals.length < 2 || evals.some((e) => !e)) return null;
+  const wins = evals.map((e, i) => winPercentFromCp(forceCp(e!, i)));
+  const move = (before: number, after: number) =>
+    after >= before ? 100 : Math.max(0, Math.min(100, 103.1668100711649 * Math.exp(-0.04354415386753951 * (before - after)) - 3.166924740191411 + 1));
+  const windowSize = Math.max(2, Math.min(8, Math.floor((evals.length - 1) / 10)));
+  const windows: number[][] = [];
+  for (let i = 0; i < Math.min(windowSize, wins.length) - 2; i++) windows.push(wins.slice(0, windowSize));
+  for (let i = 0; i + windowSize <= wins.length; i++) windows.push(wins.slice(i, i + windowSize));
+  const stdDev = (xs: number[]) => {
+    const m = xs.reduce((s, x) => s + x, 0) / xs.length;
+    return Math.sqrt(xs.reduce((s, x) => s + (x - m) ** 2, 0) / xs.length);
+  };
+  const weights = windows.map((w) => Math.max(0.5, Math.min(12, stdDev(w))));
+  const per: Record<Side, { acc: number; w: number }[]> = { white: [], black: [] };
+  for (let i = 0; i + 1 < wins.length && i < weights.length; i++) {
+    const white = i % 2 === 0;
+    const acc = white ? move(wins[i], wins[i + 1]) : move(100 - wins[i], 100 - wins[i + 1]);
+    per[white ? 'white' : 'black'].push({ acc, w: weights[i] });
+  }
+  const side = (xs: { acc: number; w: number }[]) => {
+    if (!xs.length) return null;
+    const weighted = xs.reduce((s, x) => s + x.acc * x.w, 0) / xs.reduce((s, x) => s + x.w, 0);
+    const harmonic = xs.length / xs.reduce((s, x) => s + 1 / Math.max(1, x.acc), 0);
+    return (weighted + harmonic) / 2;
+  };
+  return { white: side(per.white), black: side(per.black) };
+}
+
+/**
  * Entscheidender Fehler einer verlorenen Partie: mein erster Fehler oder Patzer, nach dem meine Gewinnchance
  * bis zum Ende nie wieder über 50 % stieg. null = kein solcher Zug (z. B. Zeit überschritten in guter Stellung
  * oder nur durch viele kleine Ungenauigkeiten verloren).

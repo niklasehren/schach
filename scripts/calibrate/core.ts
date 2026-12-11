@@ -5,8 +5,10 @@
 import { Chess } from 'chess.js';
 import { nodeEngine } from '../../tests/unit/nodeEngine';
 import { botMove, botOptions, type BotSetting } from '../../src/engine/bot';
-import { gameAccuracy } from '../../src/stats/accuracy';
+import { gameAccuracy, lichessGameAccuracy } from '../../src/stats/accuracy';
 import { judge, pov } from '../../src/analysis/rules';
+import { explain } from '../../src/analysis/explain';
+import { errorTypeOf } from '../../src/analysis/errorTypes';
 import type { Engine } from '../../src/engine/stockfish';
 import type { PositionEval, Side } from '../../src/db/schema';
 
@@ -20,7 +22,9 @@ const MAX_PLIES = 240;
 
 const ANALYSIS_OPTIONS = { UCI_LimitStrength: false, 'Skill Level': 20, MultiPV: 1 };
 
-export type SideStats = { moves: number; accuracy: number | null; inaccuracies: number; mistakes: number; blunders: number };
+/** types: Fehlerarten der Fehler und Patzer (wie die Statistik der App: errorTypeOf aus explain) */
+/** accuracy: angezeigte Genauigkeit; lichessAccuracy: Lichess-Formel, für Kalibrierung und Spielstärke (trennt die Stufen deutlicher) */
+export type SideStats = { moves: number; accuracy: number | null; lichessAccuracy: number | null; inaccuracies: number; mistakes: number; blunders: number; types: Record<string, number> };
 export type GameStats = { white: SideStats; black: SideStats; plies: number; counted: number };
 
 let engine: Engine | null = null;
@@ -55,7 +59,7 @@ export async function measure(fens: string[]): Promise<GameStats> {
     evals.push(e);
     if (!FULL_GAME && decided(e)) break;
   }
-  const side = (): SideStats => ({ moves: 0, accuracy: null, inaccuracies: 0, mistakes: 0, blunders: 0 });
+  const side = (): SideStats => ({ moves: 0, accuracy: null, lichessAccuracy: null, inaccuracies: 0, mistakes: 0, blunders: 0, types: {} });
   const stats = { white: side(), black: side() };
   for (let i = 0; i + 1 < evals.length; i++) {
     const mover: Side = i % 2 === 0 ? 'white' : 'black';
@@ -65,11 +69,39 @@ export async function measure(fens: string[]): Promise<GameStats> {
     if (j?.class === 'inaccuracy') s.inaccuracies++;
     if (j?.class === 'mistake') s.mistakes++;
     if (j?.class === 'blunder') s.blunders++;
+    if (j?.class === 'mistake' || j?.class === 'blunder') {
+      const t = errorTypeAt(fens, evals, i, mover);
+      s.types[t] = (s.types[t] ?? 0) + 1;
+    }
   }
   const acc = gameAccuracy(evals);
   stats.white.accuracy = acc?.white ?? null;
   stats.black.accuracy = acc?.black ?? null;
+  const lichess = lichessGameAccuracy(evals);
+  stats.white.lichessAccuracy = lichess?.white ?? null;
+  stats.black.lichessAccuracy = lichess?.black ?? null;
   return { ...stats, plies: fens.length - 1, counted: evals.length - 1 };
+}
+
+/** Fehlerart des Zugs von Stellung i nach i + 1, wie withErrorTypes in der App */
+function errorTypeAt(fens: string[], evals: PositionEval[], i: number, mover: Side): string {
+  try {
+    const played = new Chess(fens[i]).moves({ verbose: true }).find((m) => m.after === fens[i + 1]);
+    if (!played) return 'other';
+    const last = i > 0 ? new Chess(fens[i - 1]).moves({ verbose: true }).find((m) => m.after === fens[i]) : undefined;
+    const e = explain({
+      fenBefore: fens[i],
+      played: played.from + played.to + (played.promotion ?? ''),
+      bestPv: evals[i].pv ?? [],
+      replyPv: evals[i + 1].pv ?? [],
+      before: pov(evals[i], mover),
+      after: pov(evals[i + 1], mover),
+      lastMove: last ? { fen: fens[i - 1], uci: last.from + last.to + (last.promotion ?? '') } : undefined,
+    });
+    return errorTypeOf(e.played.map((x) => x.rule));
+  } catch {
+    return 'other';
+  }
 }
 
 /** SAN-Züge → Stellungen */
@@ -115,7 +147,9 @@ export async function play(white: BotSetting, black: BotSetting, seed: number): 
   while (!chess.isGameOver() && fens.length - 1 < MAX_PLIES) {
     const s = chess.turn() === 'w' ? white : black;
     await configure(botOptions(s));
-    const uci = await botMove(getEngine(), chess.fen(), s, rng);
+    const last = chess.history({ verbose: true }).at(-1);
+    const prev = last ? { fen: last.before, uci: last.from + last.to + (last.promotion ?? '') } : undefined;
+    const uci = await botMove(getEngine(), chess.fen(), s, rng, prev);
     chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
     fens.push(chess.fen());
     if ((fens.length - 1) % 10 === 0 && !chess.isGameOver()) {

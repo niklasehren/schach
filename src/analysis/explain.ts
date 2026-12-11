@@ -181,7 +181,7 @@ export function playLine(fen: string, uci: string[]): Move[] {
 const defended = (chess: Chess, sq: Square, side: 'w' | 'b') => chess.attackers(sq, side).length > 0;
 
 /** Bedrohte eigene Figuren (ohne König/Bauern): angegriffen und ungedeckt oder von einer schwächeren Figur angegriffen */
-function threatened(chess: Chess, me: 'w' | 'b'): { square: Square; type: PieceSymbol }[] {
+export function threatened(chess: Chess, me: 'w' | 'b'): { square: Square; type: PieceSymbol }[] {
   const opp = me === 'w' ? 'b' : 'w';
   const out: { square: Square; type: PieceSymbol }[] = [];
   for (const row of chess.board()) {

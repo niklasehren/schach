@@ -45,24 +45,42 @@ Quelle: README des npm-Pakets `stockfish` v19.0.1 (Stockfish.js von Nathan Rugg,
 ### Spielstärke einstellen (Block B, Stand 9.12.2026)
 
 - **Immer eine Elo** auf der **Chess.com-Rapid-Skala**, Regler durchgehend 200 … 3150, 3190 in 50er-Schritten (`src/engine/strength.ts`). Empfehlung = eigene Chess.com-Rapid-Wertung (auf 50 gerundet), ohne Wertung 600. Alte gespeicherte Stufen (Index) werden auf Elo übertragen.
-- **Eigene Abschwächung** (`src/engine/bot.ts`) unterhalb von `ownMax`: Stockfish sucht 8 Kandidatenzüge (MultiPV) mit geringer, stufenloser Tiefe (Bruchteil = Wahrscheinlichkeit der nächsthöheren Tiefe); gewählt wird zufällig mit Gewicht e^(−Verlust an Gewinnchance / Temperatur), mit einer Wahrscheinlichkeit ein beliebiger legaler Zug (Anfänger-Patzer). Alles an einem Regler q (0 … 1): Tiefe 1 + 11q, Temperatur 1 + 40(1−q)², Patzer 0,3(1−q)^2,5.
+- **Eigene Abschwächung** (`src/engine/bot.ts`) unterhalb von `ownMax`: Stockfish sucht 8 Kandidatenzüge (MultiPV) mit geringer, stufenloser Tiefe (Bruchteil = Wahrscheinlichkeit der nächsthöheren Tiefe); gewählt wird zufällig mit Gewicht e^(−Verlust an Gewinnchance / Temperatur). Seit Block F statt zufälliger legaler Züge menschliche Fehler (s. unten). Alles an einem Regler q (0 … 1).
 - **Darüber Stockfish** mit UCI_Elo (0,5 s pro Zug), Zuordnung Elo → UCI_Elo ebenfalls gemessen.
-- **Ergebnis der Messung:** Stockfish mit UCI_Elo 1320 (schwächste Stufe) spielt so genau wie Menschen mit Chess.com ≈ 1550 – für 1320 also zu stark. Die eigene Abschwächung reicht deshalb bis **1550** (Entscheidung: bei Bedarf bis ca. 2000), darüber Stockfish ab UCI_Elo ≈ 1325.
+- **Ergebnis der Messung:** Stockfish mit UCI_Elo 1320 (schwächste Stufe) spielt so genau wie Menschen mit Chess.com ≈ 1550 – für 1320 also zu stark. Die eigene Abschwächung reicht deshalb bis **1550** (Entscheidung: bei Bedarf bis ca. 2000), darüber Stockfish ab UCI_Elo ≈ 1325. Neu gemessen in Block F: UCI_Elo 1320 ≈ Menschen mit ≈ 1330; die Grenze bleibt trotzdem bei 1550 (mindestens, `OWN_MIN`), Stockfish darüber ab UCI_Elo 1388.
 
 **Kalibrierung** (`scripts/calibrate/`, Ablauf im Kopf von `run.mjs`; Ergebnis `src/engine/calibration.json`):
 1. **Menschen:** 1280 gewertete Lichess-Rapid-Partien (Oktober 2026, offene Datenbank, CC0), 80 je 100er-Stufe 800–2300, beide Spieler in derselben Stufe. Lichess → Chess.com-Rapid nach ChessGoals (Stand Juli 2026, ±90/±115); unter Chess.com 815 geradlinig fortgesetzt (`src/engine/ratingScale.ts`).
 2. **Messung** für Menschen und Bots gleich: Stockfish Tiefe 12, Lichess-Genauigkeit und Fehlerklassen je Seite, gezählt bis zur Entscheidung (|Bewertung| ≥ 10 Bauern oder Matt), weil Menschen dann meist aufgeben.
-3. **Bots gegen sich selbst:** eigene Abschwächung bei 23 Werten von q (40 Partien je Wert, fein 0,3–0,7), Stockfish UCI_Elo 1320–2200 (24 Partien je Wert).
+3. **Bots gegen sich selbst:** eigene Abschwächung bei 23 Werten von q (80 Partien je Wert seit Block F, fein 0,3–0,7), Stockfish UCI_Elo 1320–2200 (24 Partien je Wert).
 4. **Zuordnung:** Kurven lokal linear geglättet und steigend gemacht; je Elo die Einstellung, die so genau spielt wie Menschen dieser Wertung.
-5. **Gegenprobe:** jede Stufe 40 Partien gegen die 200 Elo höhere.
+5. **Gegenprobe:** jede Stufe 80 Partien (seit Block F) gegen die 200 Elo höhere.
 
 **Wie genau ist das?**
-- Die Reihenfolge stimmt: In der Gegenprobe gewinnt die höhere Stufe in allen 10 Paaren mehr Punkte (55–71 %).
+- Die Reihenfolge stimmt: In der Gegenprobe gewinnt die höhere Stufe in allen 10 Paaren mehr Punkte (Block F: 52–75 %; Block B: 55–71 %).
 - Die Abstände sind im Bot-gegen-Bot-Vergleich gestaucht: gemessen etwa +90 statt +200 Elo pro 200er-Schritt (je Paar ±100). Entweder unterschätzt der Maßstab „gleiche Genauigkeit wie Menschen“ die Stärkeunterschiede, oder Partien zwischen zufällig patzenden Bots sind ein schlechter Maßstab für Spiele gegen Menschen. Das lässt sich nur mit echten Partien gegen Menschen klären (Vorschlag: eigene Ergebnisse gegen den Bot bei der eigenen Wertung auswerten, Erwartung ≈ 50 %).
 - Absolut gegenüber Chess.com: grob ±150–250 Elo; unter Chess.com ~800 ungenauer (Umrechnung dort fortgesetzt, Menschen unter Lichess 800 nicht gemessen). Bots patzen anders als Menschen (keine Zeitnot, zufällige statt typischer Fehler).
 - Zum Nachmessen: `node scripts/calibrate/humans.mjs`, dann `run.mjs humans|own|stockfish`, `fit.mjs`, `run.mjs matches`, `fit.mjs` (rund 1 Stunde auf einem Mac mit 10 Kernen).
 
-<details><summary>Messbericht vom 9.12.2026</summary>
+### Bot mit menschlichen Fehlern (Block F, Stand 11.12.2026)
+
+Anlass: Der Bot wirkte uneinheitlich – mal sinnlose Züge (beliebiger legaler Zug in 3–12 % der Züge), mal stark.
+- **Neue Abschwächung** (`botMove` in `src/engine/bot.ts`), je Zug entscheidet der Zufall, wie der Bot „denkt“:
+  - **Drohung übersehen:** Hat der letzte Zug des Gegners eine Figur des Bots neu bedroht (`threatened()` aus `explain.ts`), spielt er mit Wahrscheinlichkeit 0,15·(1−q)^1,5 den Zug, den er vor dem Gegnerzug gewählt hätte (gleiche Stellung, er am Zug). `PlayPage` gibt dafür den letzten Zug mit.
+  - **Hoffnungsschach:** mit Wahrscheinlichkeit 0,3·(1−q)² bewertet er jeden Zug, als dürfte der Gegner nicht antworten (Stellung nach dem Zug, wieder er am Zug, Tiefe 1): Er sieht seine Drohung, nicht das Zurückschlagen.
+  - **Zu kurz gerechnet:** mit Wahrscheinlichkeit 0,6·(1−q) wählt er nach den Bewertungen der Tiefe 1–2 derselben Suche (`engine.candidatesByDepth`): übersieht Gabeln, Fesselungen, eigene Kombinationen.
+  - sonst gewichtete Wahl unter den Kandidaten, Temperatur 1 + 40(1−q)², Tiefe 1 + 11q. Kein beliebiger legaler Zug mehr. Form der Kurven: `BOT_SHAPE`, abgestimmt in Vorläufen (`run.mjs tune`).
+- **Kalibrierung intern mit der Lichess-Formel** (Entscheidung 10.12.2026): Mit der angezeigten, an Chess.com angeglichenen Genauigkeit liegen Menschen von ≈ 1100 bis ≈ 1250 fast gleich genau, benachbarte Stufen bekamen fast denselben Bot (Gegenprobe 1200 gegen 1400: 39 %). Gemessen wird deshalb `lichessAccuracy` (`lichessGameAccuracy` in `src/stats/accuracy.ts`), angezeigt bleibt die neue Genauigkeit.
+- **Genauer gemessen:** eigener Bot mit 80 statt 40 Partien je q, Kurve Genauigkeit(q) als glattes Polynom 3. Grades statt einzelner Messpunkte (mit 40 Partien rauschte ein Punkt um ±1,5 Genauigkeit ≈ ±170 Elo); Gegenprobe 80 Partien je Paar. Eigene Abschwächung mindestens bis 1550 (`OWN_MIN` in `fit.mjs`).
+- **Abnahme:**
+  - (a) Elo → q streng steigend: 200 → q 0,41 … 1550 → q 0,65; darüber Stockfish ab UCI_Elo 1388.
+  - (b) Gegenprobe: die höhere Stufe gewinnt in allen 10 Paaren mehr (52–75 %, vorher 55–71 %). Abstände weiterhin gestaucht (im Mittel ≈ +85 statt +200 Elo je Schritt).
+  - (c) Fehlerarten (Tabellen unten, Einteilung wie die Statistik der App): Schon der alte Bot lag dort nahe an Menschen; der neue ebenso („sonstige“ 27–41 % gegen Menschen 34–43 %), „Drohung übersehen“ etwas zu häufig (8–17 % gegen 6–10 %). Die Einteilung erkennt einen zufälligen Zug, der eine Figur einstellt, genauso als „Material eingestellt“ wie einen menschlichen – der eigentliche Gewinn (keine sinnlosen Zufallszüge) zeigt sich in den Zahlen deshalb kaum.
+  - (d) Übergang bei 1550: beide Seiten auf dieselbe menschliche Genauigkeit abgebildet; Paar 1400–1600 (eigener Bot gegen Stockfish) 59 %.
+- Testpartien im Browser auf 600 und 1200: Antwort nach 0,8–1,3 s, schlägt eingestellte Figuren, keine Fehler.
+- Werkzeuge: `run.mjs levels` (Bot auf den Stufen 200–1400), `run.mjs tune` (Vorlauf mit `CALIB_SHAPE`), `errors.mjs` (Fehlerarten-Tabellen); `measure()` zählt die Fehlerarten wie `withErrorTypes`.
+
+<details><summary>Messbericht vom 11.12.2026 (Block F)</summary>
 
 #### Menschen (Lichess-Rapid, Oktober 2026; beide Spieler in derselben Stufe)
 
@@ -89,67 +107,117 @@ Quelle: README des npm-Pakets `stockfish` v19.0.1 (Stockfish.js von Nathan Rugg,
 
 | q | Partien | Genauigkeit | Patzer/100 | Fehler/100 |
 |---|---|---|---|---|
-| 0 | 40 | 47.6 ± 1.8 | 24.7 | 8.2 |
-| 0.1 | 40 | 48.6 ± 1.4 | 25.5 | 9.2 |
-| 0.2 | 40 | 60.0 ± 1.5 | 17.4 | 7.2 |
-| 0.3 | 40 | 64.1 ± 1.5 | 13.9 | 7.6 |
-| 0.325 | 40 | 62.0 ± 1.7 | 12.7 | 6.5 |
-| 0.35 | 40 | 67.4 ± 1.4 | 11.2 | 6.8 |
-| 0.375 | 40 | 66.5 ± 1.7 | 10.9 | 7.6 |
-| 0.4 | 40 | 68.0 ± 1.5 | 12.1 | 6.6 |
-| 0.425 | 40 | 69.6 ± 1.3 | 10.3 | 6.8 |
-| 0.45 | 40 | 70.6 ± 1.4 | 9.6 | 6.9 |
-| 0.475 | 40 | 69.3 ± 1.4 | 9.4 | 7.1 |
-| 0.5 | 40 | 74.9 ± 1.1 | 7.1 | 6.5 |
-| 0.525 | 40 | 74.3 ± 1.1 | 8.2 | 6.2 |
-| 0.55 | 40 | 75.7 ± 1.2 | 6.4 | 6.4 |
-| 0.575 | 40 | 77.1 ± 1.1 | 6.0 | 4.1 |
-| 0.6 | 40 | 80.4 ± 0.8 | 4.5 | 5.4 |
-| 0.625 | 40 | 81.1 ± 0.9 | 4.0 | 4.5 |
-| 0.65 | 40 | 81.0 ± 1.1 | 3.7 | 4.9 |
-| 0.675 | 40 | 83.4 ± 0.9 | 2.6 | 3.6 |
-| 0.7 | 40 | 86.5 ± 0.6 | 1.7 | 2.8 |
-| 0.8 | 40 | 91.4 ± 0.5 | 0.7 | 1.2 |
-| 0.9 | 40 | 95.2 ± 0.3 | 0.2 | 0.4 |
-| 1 | 40 | 96.1 ± 0.2 | 0.1 | 0.2 |
+| 0 | 80 | 44.7 ± 1.2 | 27.5 | 7.7 |
+| 0.1 | 80 | 51.2 ± 1.3 | 23.0 | 9.0 |
+| 0.2 | 80 | 53.2 ± 1.2 | 21.0 | 9.7 |
+| 0.3 | 80 | 57.6 ± 1.2 | 16.5 | 6.9 |
+| 0.325 | 80 | 61.2 ± 1.2 | 14.2 | 6.6 |
+| 0.35 | 80 | 60.6 ± 1.1 | 13.4 | 7.2 |
+| 0.375 | 80 | 61.9 ± 1.1 | 12.8 | 6.5 |
+| 0.4 | 80 | 64.0 ± 1.0 | 12.6 | 7.1 |
+| 0.425 | 80 | 66.0 ± 1.1 | 12.0 | 6.1 |
+| 0.45 | 80 | 65.3 ± 1.2 | 11.1 | 6.5 |
+| 0.475 | 80 | 69.1 ± 1.1 | 9.9 | 6.4 |
+| 0.5 | 80 | 68.0 ± 1.0 | 10.9 | 6.1 |
+| 0.525 | 80 | 70.1 ± 1.2 | 8.7 | 6.0 |
+| 0.55 | 80 | 74.0 ± 1.0 | 6.3 | 4.8 |
+| 0.575 | 80 | 74.5 ± 0.9 | 6.7 | 5.6 |
+| 0.6 | 80 | 75.3 ± 1.0 | 6.3 | 5.0 |
+| 0.625 | 80 | 78.3 ± 0.8 | 4.5 | 5.5 |
+| 0.65 | 80 | 78.3 ± 1.0 | 4.3 | 4.1 |
+| 0.675 | 80 | 80.9 ± 0.8 | 3.5 | 3.9 |
+| 0.7 | 80 | 80.8 ± 1.0 | 3.6 | 3.0 |
+| 0.8 | 80 | 87.8 ± 0.7 | 1.3 | 1.6 |
+| 0.9 | 80 | 93.4 ± 0.4 | 0.4 | 0.5 |
+| 1 | 80 | 96.3 ± 0.1 | 0.1 | 0.3 |
 
 #### Stockfish mit Elo-Begrenzung (0,5 s pro Zug) gegen sich selbst
 
 | UCI_Elo | Partien | Genauigkeit | Patzer/100 | Fehler/100 |
 |---|---|---|---|---|
-| 1320 | 24 | 79.3 ± 1.3 | 6.8 | 5.6 |
-| 1400 | 24 | 78.9 ± 1.2 | 7.3 | 4.9 |
-| 1500 | 24 | 80.6 ± 1.2 | 5.7 | 5.2 |
-| 1600 | 24 | 84.2 ± 1.1 | 3.5 | 3.1 |
-| 1700 | 24 | 85.2 ± 1.0 | 3.4 | 3.4 |
-| 1800 | 24 | 86.4 ± 0.8 | 2.6 | 3.1 |
-| 2000 | 24 | 87.5 ± 0.8 | 2.5 | 3.1 |
-| 2200 | 24 | 88.3 ± 0.6 | 1.8 | 2.9 |
+| 1320 | 24 | 76.2 ± 1.3 | 7.3 | 3.9 |
+| 1400 | 24 | 80.6 ± 1.2 | 5.4 | 4.7 |
+| 1500 | 24 | 81.9 ± 1.2 | 4.7 | 3.3 |
+| 1600 | 24 | 84.7 ± 1.2 | 3.5 | 3.3 |
+| 1700 | 24 | 84.8 ± 1.2 | 3.6 | 3.9 |
+| 1800 | 24 | 86.1 ± 0.8 | 3.4 | 3.8 |
+| 2000 | 24 | 88.1 ± 0.8 | 1.9 | 3.1 |
+| 2200 | 24 | 89.5 ± 0.6 | 1.5 | 2.8 |
 
-Stockfish UCI_Elo 1320 spielt so genau wie Menschen mit Chess.com ≈ 1544. Eigene Abschwächung bis 1550, darüber Stockfish.
+Stockfish UCI_Elo 1320 spielt so genau wie Menschen mit Chess.com ≈ 1328. Eigene Abschwächung bis 1550, darüber Stockfish.
 
 #### Ergebnis (src/engine/calibration.json)
 
-- eigene Abschwächung: 200 → q 0.32, 300 → q 0.362, 400 → q 0.383, 500 → q 0.408, 600 → q 0.441, 700 → q 0.466, 800 → q 0.483, 900 → q 0.495, 1000 → q 0.512, 1100 → q 0.534, 1200 → q 0.545, 1300 → q 0.556, 1400 → q 0.569, 1500 → q 0.588, 1550 → q 0.598
-- Stockfish: 1550 → UCI_Elo 1325, 1650 → UCI_Elo 1414, 1750 → UCI_Elo 1470, 1850 → UCI_Elo 1525, 1950 → UCI_Elo 1594, 2050 → UCI_Elo 1684, 2150 → UCI_Elo 1769, 3190 → UCI_Elo 3190
+- eigene Abschwächung: 200 → q 0.409, 300 → q 0.439, 400 → q 0.459, 500 → q 0.48, 600 → q 0.503, 700 → q 0.526, 800 → q 0.54, 900 → q 0.55, 1000 → q 0.565, 1100 → q 0.588, 1200 → q 0.606, 1300 → q 0.617, 1400 → q 0.628, 1500 → q 0.645, 1550 → q 0.654
+- Stockfish: 1550 → UCI_Elo 1388, 1650 → UCI_Elo 1431, 1750 → UCI_Elo 1476, 1850 → UCI_Elo 1518, 1950 → UCI_Elo 1569, 2050 → UCI_Elo 1654, 2150 → UCI_Elo 1748, 3190 → UCI_Elo 3190
 - über 2150 (Ende der Menschendaten) geradlinig bis 3190 → UCI_Elo 3190
 
-#### Gegenprobe: jede Stufe gegen die 200 Elo höhere (40 Partien, Farben gewechselt)
+#### Gegenprobe: jede Stufe gegen die 200 Elo höhere (80 Partien je Paar, Farben gewechselt)
 
 | Paar | Punkte der höheren Stufe | gemessener Abstand | 95-%-Bereich |
 |---|---|---|---|
-| 200 – 400 | 26 / 40 (65 %) | 108 | 2 … 238 |
-| 400 – 600 | 25 / 40 (63 %) | 89 | -17 … 215 |
-| 600 – 800 | 24.5 / 40 (61 %) | 80 | -27 … 204 |
-| 800 – 1000 | 22.5 / 40 (56 %) | 44 | -64 … 161 |
-| 1000 – 1200 | 24.5 / 40 (61 %) | 80 | -27 … 204 |
-| 1200 – 1400 | 24.5 / 40 (61 %) | 80 | -27 … 204 |
-| 1400 – 1600 | 26 / 40 (65 %) | 108 | 2 … 238 |
-| 1600 – 1800 | 22 / 40 (55 %) | 35 | -73 … 151 |
-| 1800 – 2000 | 26 / 40 (65 %) | 108 | 2 … 238 |
-| 2000 – 2200 | 28.5 / 40 (71 %) | 158 | 51 … 305 |
+| 200 – 400 | 41.5 / 80 (52 %) | 13 | -64 … 91 |
+| 400 – 600 | 52 / 80 (65 %) | 108 | 32 … 195 |
+| 600 – 800 | 48 / 80 (60 %) | 70 | -5 … 153 |
+| 800 – 1000 | 43.5 / 80 (54 %) | 30 | -46 … 110 |
+| 1000 – 1200 | 54 / 80 (68 %) | 127 | 51 … 217 |
+| 1200 – 1400 | 45.5 / 80 (57 %) | 48 | -28 … 129 |
+| 1400 – 1600 | 47.5 / 80 (59 %) | 66 | -10 … 148 |
+| 1600 – 1800 | 60 / 80 (75 %) | 191 | 111 … 294 |
+| 1800 – 2000 | 45.5 / 80 (57 %) | 48 | -28 … 129 |
+| 2000 – 2200 | 58 / 80 (73 %) | 168 | 90 … 267 |
 
 Erwartet bei +200 Elo: 76 % der Punkte.
+
+#### Fehlerarten: Menschen und Bot (Block F)
+
+Anteile der Fehlerarten in % aller Fehler und Patzer.
+
+##### Menschen
+
+| ≈ Chess.com | Partien | Genauigkeit | Patzer/100 | Fehler/100 | Drohung | ungedeckt | Material | Gabel | Matt zugel. | Matt übers. | Schach/Schlag | sonstige |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 159 | 80 | 59.7 | 13.9 | 5.8 | 10 | 16 | 27 | 3 | 4 | 0 | 5 | 34 |
+| 293 | 80 | 62.3 | 10.7 | 5.3 | 8 | 17 | 24 | 4 | 5 | 0 | 4 | 37 |
+| 427 | 80 | 63.5 | 10.4 | 5.8 | 7 | 15 | 26 | 3 | 3 | 0 | 7 | 39 |
+| 560 | 80 | 64.9 | 8.7 | 5.3 | 6 | 16 | 25 | 5 | 4 | 0 | 6 | 37 |
+| 694 | 80 | 62.8 | 10.9 | 6.1 | 6 | 13 | 31 | 3 | 4 | 0 | 4 | 38 |
+| 828 | 80 | 66.6 | 8.9 | 4.6 | 7 | 13 | 26 | 5 | 4 | 0 | 5 | 40 |
+| 960 | 80 | 67.5 | 8.2 | 4.8 | 6 | 16 | 28 | 4 | 3 | 0 | 5 | 38 |
+| 1098 | 80 | 67.7 | 7.5 | 4.7 | 8 | 16 | 22 | 3 | 4 | 0 | 5 | 43 |
+| 1234 | 80 | 67.9 | 7.3 | 4.8 | 6 | 16 | 25 | 4 | 3 | 0 | 6 | 40 |
+| 1367 | 80 | 70.6 | 6.1 | 4.0 | 6 | 11 | 25 | 4 | 3 | 0 | 7 | 43 |
+| 1507 | 80 | 71.5 | 5.6 | 4.1 | 6 | 13 | 27 | 4 | 3 | 0 | 6 | 41 |
+| 1648 | 80 | 70.2 | 6.4 | 4.2 | 5 | 12 | 24 | 4 | 3 | 0 | 6 | 46 |
+| 1781 | 80 | 73.4 | 4.9 | 3.9 | 5 | 13 | 24 | 3 | 4 | 0 | 6 | 45 |
+| 1916 | 80 | 75.1 | 4.4 | 3.3 | 3 | 12 | 27 | 2 | 3 | 0 | 6 | 46 |
+| 2037 | 80 | 76.9 | 3.3 | 3.2 | 4 | 12 | 24 | 4 | 3 | 0 | 5 | 47 |
+| 2159 | 80 | 78.1 | 3.2 | 2.7 | 5 | 12 | 26 | 4 | 4 | 0 | 5 | 45 |
+
+##### Bot: vor Block F (Stufe)
+
+| Stufe | Partien | Genauigkeit | Patzer/100 | Fehler/100 | Drohung | ungedeckt | Material | Gabel | Matt zugel. | Matt übers. | Schach/Schlag | sonstige |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 200 | 24 | 56.1 | 13.1 | 7.7 | 12 | 20 | 27 | 4 | 2 | 0 | 5 | 31 |
+| 400 | 24 | 56.9 | 11.5 | 8.6 | 12 | 15 | 29 | 2 | 0 | 0 | 3 | 39 |
+| 600 | 24 | 59.6 | 10.0 | 5.2 | 14 | 18 | 29 | 1 | 1 | 0 | 2 | 35 |
+| 800 | 24 | 57.9 | 11.8 | 7.2 | 10 | 15 | 29 | 3 | 1 | 0 | 4 | 37 |
+| 1000 | 24 | 62.2 | 8.2 | 7.2 | 14 | 17 | 24 | 2 | 2 | 0 | 5 | 36 |
+| 1200 | 24 | 64.2 | 6.5 | 5.1 | 9 | 15 | 32 | 2 | 0 | 0 | 4 | 37 |
+| 1400 | 24 | 67.7 | 5.0 | 5.8 | 10 | 12 | 28 | 3 | 2 | 0 | 2 | 45 |
+
+##### Bot: nach Block F (Stufe)
+
+| Stufe | Partien | Genauigkeit | Patzer/100 | Fehler/100 | Drohung | ungedeckt | Material | Gabel | Matt zugel. | Matt übers. | Schach/Schlag | sonstige |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 200 | 24 | 52.9 | 16.7 | 7.3 | 17 | 19 | 29 | 3 | 2 | 0 | 4 | 27 |
+| 400 | 24 | 60.2 | 8.9 | 6.9 | 11 | 21 | 32 | 2 | 2 | 0 | 3 | 29 |
+| 600 | 24 | 59.7 | 10.4 | 5.8 | 15 | 14 | 22 | 3 | 3 | 0 | 3 | 41 |
+| 800 | 24 | 62.6 | 7.9 | 6.0 | 14 | 14 | 28 | 3 | 3 | 0 | 3 | 37 |
+| 1000 | 24 | 62.7 | 7.9 | 4.6 | 17 | 25 | 24 | 1 | 1 | 0 | 5 | 27 |
+| 1200 | 24 | 68.3 | 4.4 | 5.0 | 8 | 26 | 31 | 4 | 2 | 0 | 2 | 28 |
+| 1400 | 24 | 69.3 | 4.2 | 4.9 | 12 | 15 | 30 | 1 | 1 | 0 | 3 | 38 |
+
 
 </details>
 

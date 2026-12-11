@@ -2,19 +2,23 @@
 // src/engine/calibration.json schreiben und einen Bericht ausgeben (scripts/.cache/calibrate/report.md).
 //
 // Verfahren:
-// 1. Menschen: mittlere Genauigkeit (Lichess-Formel) je Lichess-Rapid-Stufe, umgerechnet auf Chess.com-Rapid.
+// 1. Menschen: mittlere Genauigkeit (Lichess-Formel, lichessAccuracy; nicht die angezeigte) je Lichess-Rapid-Stufe, umgerechnet auf Chess.com-Rapid.
 // 2. Bots: dieselbe Messung für die eigene Abschwächung (q = 0 … 1) und Stockfish (UCI_Elo 1320 … 2200), jeweils gegen sich selbst.
 // 3. Alle drei Kurven werden geglättet (lokal linear, je 2 Nachbarn) und steigend gemacht (isotone Regression), dann je Elo die Einstellung gesucht,
 //    deren Genauigkeit der menschlichen bei dieser Elo entspricht.
 // 4. Stockfish übernimmt ab der Elo, bei der Menschen so genau spielen wie Stockfish mit UCI_Elo 1320 – höchstens ab 2000
-//    (Entscheidung 9.12.2026); darunter die eigene Abschwächung.
+//    (Entscheidung 9.12.2026), aber nicht unter 1550 (Block F: mit der Chess.com-nahen Genauigkeit spielt Stockfish 1320 so genau
+//    wie Menschen mit ≈ 1100, verlor in der Gegenprobe aber gegen die eigene Abschwächung bei 1200); darunter die eigene Abschwächung.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createServer } from 'vite';
+import { errorTables } from './errors.mjs';
 
 const ROOT = join(import.meta.dirname, '../..');
 const DIR = join(ROOT, 'scripts/.cache/calibrate');
 const OWN_LIMIT = 2000;
+/** Die eigene Abschwächung spielt mindestens bis hier (Plan Block F: 200–1550), solange sie so genau spielen kann wie Menschen dort */
+const OWN_MIN = 1550;
 const read = (p) => (existsSync(join(DIR, `${p}.json`)) ? JSON.parse(readFileSync(join(DIR, `${p}.json`), 'utf8')) : null);
 
 const server = await createServer({ configFile: false, root: ROOT, logLevel: 'error', appType: 'custom', server: { middlewareMode: true, hmr: false, watch: null } });
@@ -24,7 +28,8 @@ await server.close();
 /** Kennzahlen einer Gruppe von Partien (beide Seiten zählen) */
 function summarize(results) {
   const sides = results.flatMap((r) => (r.stats ? [r.stats.white, r.stats.black] : [])).filter((s) => s.moves > 0);
-  const acc = sides.filter((s) => s.accuracy !== null).map((s) => s.accuracy);
+  // Lichess-Formel: trennt die Stufen deutlicher als die angezeigte Genauigkeit (Entscheidung 10.12.2026)
+  const acc = sides.filter((s) => s.lichessAccuracy != null).map((s) => s.lichessAccuracy);
   const moves = sides.reduce((t, s) => t + s.moves, 0);
   const per100 = (k) => (100 * sides.reduce((t, s) => t + s[k], 0)) / moves;
   const mean = acc.reduce((t, x) => t + x, 0) / acc.length;
@@ -66,6 +71,29 @@ function smooth(points, k = 2) {
   });
 }
 
+/** Gewichtete Polynom-Anpassung (kleinste Quadrate) vom Grad deg; liefert die Kurve an den Messstellen */
+function polyFit(points, deg) {
+  const n = deg + 1;
+  const A = Array.from({ length: n }, () => Array(n + 1).fill(0));
+  for (const [x, y, w = 1] of points)
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < n; j++) A[i][j] += w * x ** (i + j);
+      A[i][n] += w * y * x ** i;
+    }
+  // Gauß-Elimination
+  for (let c = 0; c < n; c++) {
+    const p = A.slice(c).reduce((best, row, k) => (Math.abs(row[c]) > Math.abs(A[best][c]) ? c + k : best), c);
+    [A[c], A[p]] = [A[p], A[c]];
+    for (let r = 0; r < n; r++) {
+      if (r === c) continue;
+      const f = A[r][c] / A[c][c];
+      for (let k = c; k <= n; k++) A[r][k] -= f * A[c][k];
+    }
+  }
+  const coef = A.map((row, i) => row[n] / A[i][i]);
+  return points.map(([x, , w]) => [x, coef.reduce((t, c, i) => t + c * x ** i, 0), w ?? 1]);
+}
+
 /** Lineare Interpolation, außerhalb geradlinig fortgesetzt */
 function at(x, pts) {
   if (pts.length === 1) return pts[0][1];
@@ -98,7 +126,9 @@ const ownRows = groupBy(own, 'q').map(([q, rs]) => ({ q, ...summarize(rs) }));
 const sfRows = groupBy(sf, 'uciElo').map(([uciElo, rs]) => ({ uciElo, ...summarize(rs) }));
 
 const H = isotonic(smooth(humanRows.map((r) => [r.chesscom, r.accuracy, r.n])));
-const O = isotonic(smooth(ownRows.map((r) => [r.q, r.accuracy, r.n])));
+// Eigene Abschwächung: glatte Kurve (Polynom 3. Grades, gewichtet nach Partien) statt einzelner Messpunkte – benachbarte
+// Stufen liegen nur wenige Hundertstel q auseinander, das Rauschen einzelner Punkte verschob sonst die Zuordnung (Block F)
+const O = isotonic(polyFit(ownRows.map((r) => [r.q, r.accuracy, r.n]), 3));
 const S = isotonic(smooth(sfRows.map((r) => [r.uciElo, r.accuracy, r.n])));
 const target = (elo) => at(elo, H);
 const humanMax = humanRows[humanRows.length - 1].chesscom;
@@ -112,6 +142,7 @@ for (let e = 1350; e <= OWN_LIMIT; e += 50) {
   ownMax = e + 50;
 }
 ownMax = Math.min(ownMax, OWN_LIMIT);
+if (ownMax < OWN_MIN && target(OWN_MIN) <= ownTop) ownMax = OWN_MIN;
 
 const ownPts = [];
 for (let e = 200; e < ownMax; e += 100) ownPts.push([e, Math.round(inverse(target(e), O) * 1000) / 1000]);
@@ -139,7 +170,7 @@ lines.push('', `Stockfish UCI_Elo 1320 spielt so genau wie Menschen mit Chess.co
 lines.push('', '### Ergebnis (src/engine/calibration.json)', '', `- eigene Abschwächung: ${ownPts.map(([e, q]) => `${e} → q ${q}`).join(', ')}`, `- Stockfish: ${sfPts.map(([e, u]) => `${e} → UCI_Elo ${u}`).join(', ')}`);
 if (lastSf) lines.push(`- über ${lastSf[0]} (Ende der Menschendaten) geradlinig bis 3190 → UCI_Elo 3190`);
 if (matches) {
-  lines.push('', '### Gegenprobe: jede Stufe gegen die 200 Elo höhere (40 Partien, Farben gewechselt)', '', '| Paar | Punkte der höheren Stufe | gemessener Abstand | 95-%-Bereich |', '|---|---|---|---|');
+  lines.push('', `### Gegenprobe: jede Stufe gegen die 200 Elo höhere (${matches.length / 10} Partien je Paar, Farben gewechselt)`, '', '| Paar | Punkte der höheren Stufe | gemessener Abstand | 95-%-Bereich |', '|---|---|---|---|');
   const diff = (p) => (p <= 0 ? -Infinity : p >= 1 ? Infinity : Math.round(-400 * Math.log10(1 / p - 1)));
   for (const [key, rs] of groupBy(matches.map((m) => ({ ...m, key: m.pair[0] })), 'key')) {
     const hiScore = rs.reduce((t, m) => t + (m.loWhite ? 1 - m.result : m.result), 0);
@@ -150,6 +181,7 @@ if (matches) {
   }
   lines.push('', 'Erwartet bei +200 Elo: 76 % der Punkte.');
 }
+lines.push('', '### Fehlerarten: Menschen und Bot (Block F)', '', ...errorTables(lichessToChesscom, ['levels-old', 'levels']));
 const report = lines.join('\n');
 writeFileSync(join(DIR, 'report.md'), report + '\n');
 console.log(report);

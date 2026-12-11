@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AnalysisRecord, GameRecord, MoveAnalysis, Phase, PuzzleRecord, Side } from '../../src/db/schema';
-import { decisiveError, gameAccuracy, moveAccuracy, winPercentFromCp } from '../../src/stats/accuracy';
+import { decisiveError, gameAccuracy, lichessGameAccuracy, moveAccuracy, winPercentFromCp } from '../../src/stats/accuracy';
 import {
   applyFilter,
   clockBuckets,
@@ -82,6 +82,18 @@ describe('Entscheidender Fehler', () => {
     const sides = { white: [mv(1, 50, 50), mv(3, 30, 80)], black: [mv(2, 50, 70), mv(4, 20, 10, { class: 'blunder' })] };
     // Zug 2 kein Fehler; Zug 4 Patzer, danach (Weiß-Zug 3 → für mich 20 %) unter 50
     expect(decisiveError(sides, 'black')?.ply).toBe(4);
+  });
+});
+
+describe('Genauigkeit nach der Lichess-Formel (nur intern: Spielstärke, Kalibrierung)', () => {
+  it('Werte wie vor Block E2: Patzer in Halbzug 11 → Weiß 64,89, Schwarz 100; Matt; fehlende Bewertung', () => {
+    const flat = Array.from({ length: 21 }, () => ({ cp: 20 }));
+    const acc = lichessGameAccuracy(flat.map((e, i) => (i >= 11 ? { cp: -300 } : e)))!;
+    expect(acc.white!).toBeCloseTo(64.89, 2);
+    expect(acc.black!).toBeCloseTo(100, 5);
+    // milder als die angezeigte Genauigkeit
+    expect(gameAccuracy(flat.map((e, i) => (i >= 11 ? { cp: -300 } : e)))!.white!).not.toBeCloseTo(acc.white!, 0);
+    expect(lichessGameAccuracy([{ cp: 0 }, null])).toBeNull();
   });
 });
 

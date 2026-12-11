@@ -113,7 +113,10 @@ export function PlayPage({ active = true }: { active?: boolean }) {
       const started = Date.now();
       let uci: string;
       try {
-        uci = await botMove(getEngine(), chess.current.fen(), botSetting(session.setup.elo));
+        // Letzter Zug des Gegners (für „Drohung übersehen“)
+        const last = chess.current.history({ verbose: true }).at(-1);
+        const prev = last ? { fen: last.before, uci: last.from + last.to + (last.promotion ?? '') } : undefined;
+        uci = await botMove(getEngine(), chess.current.fen(), botSetting(session.setup.elo), Math.random, prev);
       } catch (e) {
         if (cancelled) return;
         console.warn('Stockfish zieht nicht', e);
